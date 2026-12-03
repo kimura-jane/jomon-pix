@@ -95,7 +95,7 @@ try {
     s.elements.some((e) => e.id === id), 'remove only selected bubble');
   // A normal text layer should have an obvious delete action right next
   // to “Add another text”, without removing any existing speech bubbles.
-  await page.getByRole('button', { name: '文字', exact: true }).click();
+  await page.locator('.panel-content .seg').getByRole('button', { name: '文字', exact: true }).click();
   await page.getByRole('button', { name: '＋ 文字を入れる' }).click();
   const withText = await waitFor((state) => state.elements.some((item) =>
     item.type === 'text' && !item.bubble), 'new ordinary text layer');
