@@ -383,3 +383,18 @@ textarea.input { width: 100%; border: 0; border-radius: 14px; padding: 10px 12px
   .top .bar { gap: 3px; }
   .top .bar .project-file-btn > span:first-child { display: none; }
 }
+
+/* UI-only transitions: do not animate canvas transforms or panel dimensions. */
+.ui-icon { display: inline-block; flex: none; vertical-align: middle; pointer-events: none; }
+.tab .ic { display: grid; place-items: center; min-height: 20px; }
+.top .bar .icon-btn { display: grid; place-items: center; }
+.top .bar .tab, .bottom-tools .tab, .extra-tool-grid .tab, .project-file-btn, .top .save, .top .icon-btn { transition: transform 100ms ease-out, background-color 140ms ease-out, color 140ms ease-out; }
+.top .bar .tab:active:not(:disabled), .bottom-tools .tab:active:not(:disabled), .extra-tool-grid .tab:active:not(:disabled), .project-file-btn:active:not(:disabled), .top .save:active:not(:disabled), .top .icon-btn:active:not(:disabled) { transform: scale(.97); }
+.top button:focus-visible, .bottom-tools button:focus-visible, .extra-tool-grid button:focus-visible, .ui-notice button:focus-visible { outline: 2px solid #b32978; outline-offset: -2px; }
+.ui-notice { position: fixed; z-index: 1000; left: 12px; right: 12px; bottom: max(14px, env(safe-area-inset-bottom, 0px)); margin: 0 auto; max-width: 440px; display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 12px; background: #fff9fc; color: #922c28; border: 1px solid #e6c8db; border-radius: 12px; box-shadow: 0 3px 12px rgba(40,20,35,.12); font-size: 13px; overflow-wrap: anywhere; }
+.ui-notice > div { flex: 1; min-width: 0; }
+.ui-notice button { flex: none; width: 44px; height: 44px; border: 0; background: transparent; font-size: 22px; }
+@media (prefers-reduced-motion: reduce) {
+  .top .bar .tab, .bottom-tools .tab, .extra-tool-grid .tab, .project-file-btn, .top .save, .top .icon-btn { transition: none; }
+  .top .bar .tab:active, .bottom-tools .tab:active, .extra-tool-grid .tab:active, .project-file-btn:active, .top .save:active, .top .icon-btn:active { transform: none; }
+}

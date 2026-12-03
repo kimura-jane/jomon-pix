@@ -1,3 +1,4 @@
+import { UiIcon } from './UiIcon';
 
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -393,6 +394,7 @@ export function TopBar({ layersOpen, layersAvailable, onToggleLayers, onCloseLay
   const autosaveError = useAutosaveStatus((state) => state.errorMessage);
 
   const [blob, setBlob] = useState<Blob | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [workOpen, setWorkOpen] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
@@ -412,12 +414,13 @@ export function TopBar({ layersOpen, layersAvailable, onToggleLayers, onCloseLay
     select(null);
     setBusy(true);
     setBlob(null);
+    setExportError(null);
 
     try {
       await new Promise<void>((resolve) => setTimeout(resolve, 50));
       setBlob(await exportBlob());
     } catch (error) {
-      alert(uiLanguage === 'en' ? translateUiText(error instanceof Error ? error.message : '画像の作成に失敗しました') : (error instanceof Error ? error.message : '画像の作成に失敗しました'));
+      setExportError(uiLanguage === 'en' ? translateUiText(error instanceof Error ? error.message : '画像の作成に失敗しました') : (error instanceof Error ? error.message : '画像の作成に失敗しました'));
     } finally {
       setBusy(false);
     }
@@ -533,6 +536,7 @@ export function TopBar({ layersOpen, layersAvailable, onToggleLayers, onCloseLay
 
   return (
     <header className="top">
+      {exportError && createPortal(<div className="ui-notice"><div role="alert">{exportError}</div><button type="button" aria-label={uiLanguage === 'en' ? 'Close' : '閉じる'} onClick={() => setExportError(null)}>×</button></div>, document.body)}
       <div className="brand">
         <span className="logo">JOMON PIX</span>
 
@@ -541,7 +545,7 @@ export function TopBar({ layersOpen, layersAvailable, onToggleLayers, onCloseLay
           aria-label={uiLanguage === 'en' ? 'Change app icon' : 'アイコン設定'}
           title={uiLanguage === 'en' ? 'Change app icon' : 'アイコン設定'}
           onClick={() => setIconPickerOpen(true)}>
-          <span aria-hidden="true">🎨</span><span className="app-icon-setting-label">{uiLanguage === 'en' ? 'Icon' : 'アイコン'}</span>
+          <UiIcon name="palette" size={16} /><span className="app-icon-setting-label">{uiLanguage === 'en' ? 'Icon' : 'アイコン'}</span>
         </button>
         <button type="button" className="privacy-link"
           aria-label="プライバシーポリシー"
@@ -559,11 +563,11 @@ export function TopBar({ layersOpen, layersAvailable, onToggleLayers, onCloseLay
       <div className="bar">
         <button type="button" className={`tab ${tab === 'image' ? 'on' : ''}`}
           onClick={() => { onCloseLayers(); setTab('image'); window.dispatchEvent(new Event('jomon-pix:home')); }}>
-          <span className="ic">🏠</span>ホーム
+          <span className="ic"><UiIcon name="house" /></span>ホーム
         </button>
 
         <button type="button" className="icon-btn" onClick={undo}
-          disabled={!past.length} aria-label="戻す">↶</button>
+          disabled={!past.length} aria-label="戻す"><UiIcon name="undo" /></button>
 
         <button type="button" className={'icon-btn top-layer-btn' + (layersOpen ? ' on' : '')}
           aria-label={layersOpen ? 'レイヤー' : 'レイヤー一覧を開く'}
@@ -582,7 +586,7 @@ export function TopBar({ layersOpen, layersAvailable, onToggleLayers, onCloseLay
         <button type="button" className="project-file-btn"
           aria-label="作品のバックアップと復元" title="作品のバックアップと復元"
           onClick={() => { onCloseLayers(); setWorkOpen(true); }}>
-          <span aria-hidden="true">📁</span><span>ファイル保存</span>
+          <span aria-hidden="true"><UiIcon name="folder" size={18} /></span><span>ファイル保存</span>
         </button>
 
         <button type="button" className="save" onClick={() => { onCloseLayers(); void save(); }} disabled={busy}>
