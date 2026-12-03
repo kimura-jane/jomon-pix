@@ -1,3 +1,4 @@
+import { UiIcon, type UiIconName } from './UiIcon';
 import { uiMessage } from '../lib/uiLanguage';
 
 import { useEffect, useRef, useState } from 'react';
@@ -2821,18 +2822,18 @@ export function Panel() {
     setToolMenu(false);
     setHeight((old) => old === 'min' ? 'normal' : old);
   };
-  const directTools: { id: Tab; icon: string; label: string }[] = [
-    { id: 'text', icon: '🔤', label: '文字' },
-    { id: 'pen', icon: '✏️', label: 'ペン' },
-    { id: 'stamp', icon: '🐶', label: 'スタンプ' },
-    { id: 'mosaic', icon: '▦', label: 'モザイク' },
+  const directTools: { id: Tab; icon: UiIconName; label: string }[] = [
+    { id: 'text', icon: 'type', label: '文字' },
+    { id: 'pen', icon: 'pencil', label: 'ペン' },
+    { id: 'stamp', icon: 'sticker', label: 'スタンプ' },
+    { id: 'mosaic', icon: 'grid', label: 'モザイク' },
   ];
-  const extraTools: { id: Tab; icon: string; label: string }[] = [
-    { id: 'edit', icon: '🎚', label: '加工' },
-    { id: 'magic', icon: '✦', label: 'スマート消去' },
-    { id: 'beauty', icon: '💄', label: 'ビューティー' },
-    { id: 'frame', icon: '🖼', label: 'フレーム' },
-    { id: 'layer', icon: '▱', label: 'レイヤー' },
+  const extraTools: { id: Tab; icon: UiIconName; label: string }[] = [
+    { id: 'edit', icon: 'sliders', label: '加工' },
+    { id: 'magic', icon: 'eraser', label: 'スマート消去' },
+    { id: 'beauty', icon: 'sparkles', label: 'ビューティー' },
+    { id: 'frame', icon: 'image', label: 'フレーム' },
+    { id: 'layer', icon: 'layers', label: 'レイヤー' },
   ];
   const levels = ['min', 'normal', 'max'] as const;
   const moreActive = extraTools.some((item) => item.id === tab);
@@ -2867,7 +2868,7 @@ export function Panel() {
       {toolMenu ? <div className="extra-tool-grid">
         {extraTools.map((item) => <button type="button" key={item.id}
           className={'tab ' + (tab === item.id ? 'on' : '')}
-          onClick={() => activate(item.id)}><span className="ic">{item.icon}</span>{item.label}</button>)}
+          onClick={() => activate(item.id)}><span className="ic"><UiIcon name={item.icon} /></span>{item.label}</button>)}
       </div> : <>
 
       {tab === 'image' && <ImageTab />}
@@ -2909,10 +2910,10 @@ export function Panel() {
       <nav className="bottom-tools" aria-label="加工メニュー">
         {directTools.map((item) => <button type="button" key={item.id}
           className={'tab ' + (!toolMenu && (tab === item.id || (item.id === 'stamp' && tab === 'glasses')) ? 'on' : '')}
-          onClick={() => activate(item.id)}><span className="ic">{item.icon}</span>{item.label}</button>)}
+          onClick={() => activate(item.id)}><span className="ic"><UiIcon name={item.icon} /></span>{item.label}</button>)}
         <button type="button" className={'tab ' + (toolMenu || moreActive ? 'on' : '')}
           aria-expanded={toolMenu} onClick={() => { setToolMenu((old) => !old); setHeight((old) => old === 'min' ? 'normal' : old); }}>
-          <span className="ic">🎚</span>加工
+          <span className="ic"><UiIcon name="sliders" /></span>加工
         </button>
       </nav>
     </section>
