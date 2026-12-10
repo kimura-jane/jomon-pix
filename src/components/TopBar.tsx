@@ -615,7 +615,7 @@ export function TopBar({ layersOpen, layersAvailable, onToggleLayers, onCloseLay
         </div>
       )}
 
-      {blob && <SaveModal blob={blob} onClose={() => setBlob(null)} />}
+      {blob && createPortal(<SaveModal blob={blob} onClose={() => setBlob(null)} />, document.body)}
 
       {iconPickerOpen && createPortal(
         <AppIconPicker onClose={() => setIconPickerOpen(false)} language={uiLanguage} />,
