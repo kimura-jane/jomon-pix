@@ -14,6 +14,15 @@ try {
   assert.equal(await tools.count(), 5);
   assert.equal(await page.locator('.bottom-tools .tab svg.ui-icon').count(), 5);
   assert.equal(await tools.first().evaluate(el => getComputedStyle(el).transitionDuration), '0s');
+  const target = tools.first();
+  const bounds = await target.boundingBox();
+  assert(bounds, 'Toolbar button must be visible');
+  await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+  await page.mouse.down();
+  try {
+    assert.equal(await target.evaluate(el => getComputedStyle(el).transform), 'none', 'Reduced motion must disable active scale');
+  } finally { await page.mouse.up(); }
+  assert.equal(await page.locator('.top .bar').evaluate(el => getComputedStyle(el).backdropFilter || getComputedStyle(el).webkitBackdropFilter || 'none'), 'none');
   await tools.last().click();
   assert.equal(await page.locator('.extra-tool-grid .tab svg.ui-icon').count(), 5);
   assert.equal(await tools.last().getAttribute('aria-expanded'), 'true');

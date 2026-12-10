@@ -1,3 +1,4 @@
+import { UiIcon } from './UiIcon';
 
 import { useEffect, useRef, useState } from 'react';
 import Konva from 'konva';
@@ -505,7 +506,7 @@ function FloatingLayers({
                     onLostPointerCapture={() => { reorder.current = null; setDropId(null); }}
                     style={{ position: 'absolute', left: 0, top: 0, width: 26, height: 44,
                       border: 0, borderRadius: 6, background: '#fff5fa', color: '#ab4382', fontSize: 20,
-                      touchAction: 'none', cursor: 'grab' }}>⠿</button>
+                      touchAction: 'none', cursor: 'grab' }}><UiIcon name="grip" size={18} /></button>
                   <button
                     type="button"
                     aria-label={lockLabel}
@@ -530,7 +531,7 @@ function FloatingLayers({
                       boxShadow: '0 1px 4px rgba(0,0,0,.08)',
                     }}
                   >
-                    {fixed || el.locked ? '🔒' : '🔓'}
+                    <UiIcon name={fixed || el.locked ? "lock" : "unlock"} size={18} />
                   </button>
                 </div>
               );

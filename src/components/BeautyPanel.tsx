@@ -1,3 +1,4 @@
+import { UiIcon } from './UiIcon';
 import { useEffect, useState } from 'react';
 import { useEditor } from '../store';
 import { countAutoFaceTargets } from '../lib/autoFaceDeco';
@@ -214,7 +215,6 @@ export function BeautyPanel() {
   if (!photos.length) {
     return (
       <div className="soon">
-        <div style={{ fontSize: 35 }}>💄</div>
         <p>先に写真を追加してください。</p>
       </div>
     );
@@ -248,7 +248,7 @@ export function BeautyPanel() {
                     borderRadius: 6, display: 'block',
                   }} />
                 <span style={{ fontSize: 11 }}>
-                  {getPhotoLabel(editor.elements, item.id)}{item.locked ? ' 🔒' : ''}
+                  {getPhotoLabel(editor.elements, item.id)}{item.locked && <UiIcon name="lock" size={12} />}
                 </span>
               </button>
             ))}

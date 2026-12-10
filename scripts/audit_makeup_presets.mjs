@@ -62,7 +62,7 @@ try {
   // stageRef's readiness check ignored makeupStyle and timed out after 15s.
   async function saveEditedPng(label) {
     await page.getByRole('button', { name: '画像保存', exact: true }).click();
-    await page.getByRole('heading', { name: 'できあがり！' })
+    await page.getByRole('heading', { name: '画像保存' })
       .waitFor({ timeout: 30000 });
     const preview = page.locator('img[alt="完成画像"]');
     await preview.waitFor();

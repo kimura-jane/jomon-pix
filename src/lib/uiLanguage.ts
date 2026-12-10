@@ -75,6 +75,7 @@ const messages: Record<string, string> = {
     'Do not clear browser data or start a new project.',
   'このまま画面を閉じると、変更内容が失われる可能性があります。':
     'Closing this screen may cause unsaved changes to be lost.',
+  '「画像保存」または「ファイル保存」で作品を保存してください。': 'Save your work using Image Save or File Save.',
   '上の「画像保存」からPNG画像を書き出すか、📁から作品をバックアップしてください。':
     'Export a PNG with “Save Image”, or back up the project using the folder button.',
   'PNGは再編集用のバックアップではありません。':
@@ -99,6 +100,7 @@ const messages: Record<string, string> = {
   '吹き出しの幅': 'Bubble Width',
   '吹き出しを削除': 'Delete Bubble',
   '🗑 文字を削除': '🗑 Delete Text',
+  '文字を削除': 'Delete Text', '削除': 'Delete',
   '吹き出しを選択': 'Select a speech bubble',
   '文字の色': 'Text Color',
   '丸の吹き出し': 'Round Bubble',
@@ -218,6 +220,8 @@ const messages: Record<string, string> = {
   '↓ 1つ後ろへ': '↓ Move Backward', '⤓ 最背面': '⤓ Send to Back',
   '⇋ 左右反転': '⇋ Flip Horizontal', '⇵ 上下反転': '⇵ Flip Vertical',
   '🔓 ロック解除': '🔓 Unlock', '🔒 ロック': '🔒 Lock',
+  'ロック解除': 'Unlock', 'ロック': 'Lock', '固定中': 'Fixed', '固定': 'Fix',
+  '位置・サイズ固定中': 'Position & size fixed', '位置・サイズ固定': 'Fix position & size',
   '✂ 写真をトリミング': '✂ Crop Photo',
   '✂️ 背景を消す': '✂️ Remove Background',
   '背景を消しています…': 'Removing background…',
@@ -242,7 +246,7 @@ const messages: Record<string, string> = {
   '切り抜き中…': 'Removing background…',
   '縦9:16に変更': 'Switch to vertical 9:16',
   '※配信画面風の画像加工です': 'Creates a streaming-style photo',
-  'まだ何もないよ': 'Nothing here yet',
+  'まだ何もないよ': 'Nothing here yet', 'レイヤーなし': 'No layers',
   '美肌': 'Smooth Skin', '明るさ': 'Brightness',
   '血色': 'Warmth', '小顔': 'Slim Face',
   'あごシャープ': 'Sharper Chin', '目の大きさ': 'Eye Size',
@@ -313,6 +317,7 @@ const messages: Record<string, string> = {
   '完成画像': 'Finished image',
   'サイズ：': 'Size:', '準備中…': 'Preparing…',
   '📷 写真に保存・共有': '📷 Save or Share',
+  '写真に保存・共有': 'Save or Share', 'ファイルに保存': 'Save to Files',
   '共有画面で「画像を保存」を選択': 'Choose “Save Image” in the share sheet',
   '⬇ ファイルに保存': '⬇ Save to Files',
   'キャンバスをトリミング': 'Crop Canvas',

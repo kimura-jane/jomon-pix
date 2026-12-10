@@ -162,7 +162,7 @@ try {
   report.checks.push('Makeup preview');
 
   await page.getByRole('button', { name: '画像保存', exact: true }).click();
-  await page.getByRole('heading', { name: 'できあがり！' })
+  await page.getByRole('heading', { name: '画像保存' })
     .waitFor({ timeout: 40000 });
   await page.waitForFunction(() => {
     const image = document.querySelector('img[alt="完成画像"]');

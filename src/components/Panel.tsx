@@ -741,7 +741,7 @@ function TextTab({
                 disabled={!!el.locked}
                 onClick={() => remove(el.id)}
               >
-                🗑 文字を削除
+                <UiIcon name="trash" size={16} /> <span>文字を削除</span>
               </button>
             </>
           )}
@@ -1363,7 +1363,7 @@ function StampTab({
                     </span>
                   )}
                   <span style={{ fontSize: 10 }}>
-                    {selected ? '✓ ' : ''}{index + 1}{sticker.locked || sticker.transformLocked ? ' 🔒' : ''}
+                    {selected ? '✓ ' : ''}{index + 1}{(sticker.locked || sticker.transformLocked) && <UiIcon name="lock" size={12} />}
                   </span>
                 </button>
               );
@@ -1414,7 +1414,7 @@ function StampTab({
                   transformLocked: !selectedSticker.transformLocked,
                 })}
                 style={{ padding: '6px 9px', fontSize: 12 }}>
-                {selectedSticker.transformLocked ? '🔒 固定中' : '🔓 固定'}
+                <UiIcon name={selectedSticker.transformLocked ? "lock" : "unlock"} size={14} /> <span>{selectedSticker.transformLocked ? "固定中" : "固定"}</span>
               </button>
               <button
                 type="button"
@@ -1605,7 +1605,7 @@ function StampTab({
                 )
               }
             >
-              🗑 削除
+              <UiIcon name="trash" size={16} /> <span>削除</span>
             </button>
           </div>
 
@@ -2011,7 +2011,7 @@ function EditTab({
                 transformLocked: !el.transformLocked,
               })}
             >
-              {el?.transformLocked ? '🔒 位置・サイズ固定中' : '🔓 位置・サイズ固定'}
+              <UiIcon name={el?.transformLocked ? "lock" : "unlock"} size={14} /> <span>{el?.transformLocked ? "位置・サイズ固定中" : "位置・サイズ固定"}</span>
             </button>
             <button
               className="chip"
@@ -2106,9 +2106,7 @@ function EditTab({
                 })
               }
             >
-              {el?.locked
-                ? '🔓 ロック解除'
-                : '🔒 ロック'}
+              <UiIcon name={el?.locked ? "unlock" : "lock"} size={14} /> <span>{el?.locked ? "ロック解除" : "ロック"}</span>
             </button>
 
             <button
@@ -2119,7 +2117,7 @@ function EditTab({
                 s.remove(el.id)
               }
             >
-              🗑 削除
+              <UiIcon name="trash" size={16} /> <span>削除</span>
             </button>
           </div>
 
@@ -2187,7 +2185,7 @@ function EditTab({
           </>
         ) : (
           <p className="hint-s">
-            写真を選ぶと使えるよ
+            写真を選択
           </p>
         ))}
 
@@ -2214,7 +2212,7 @@ function EditTab({
           </div>
         ) : (
           <p className="hint-s">
-            写真を選ぶと使えるよ
+            写真を選択
           </p>
         ))}
 
@@ -2417,7 +2415,7 @@ function BorderFrameTab() {
                 <img src={item.src} alt={getPhotoLabel(s.elements, item.id)}
                   style={{ width: '100%', height: 54, objectFit: 'cover', borderRadius: 7 }} />
                 <span style={{ fontSize: 11 }}>
-                  {getPhotoLabel(s.elements, item.id)}{item.locked ? ' 🔒' : ''}
+                  {getPhotoLabel(s.elements, item.id)}{item.locked && <UiIcon name="lock" size={12} />}
                 </span>
               </button>
             ))}
@@ -2666,7 +2664,7 @@ function LayerTab() {
   if (!elements.length) {
     return (
       <p className="hint-s">
-        まだ何もないよ
+        レイヤーなし
       </p>
     );
   }
@@ -2709,9 +2707,9 @@ function LayerTab() {
                 (el.type === 'sticker'
                   ? el.emoji
                   : el.type === 'text'
-                    ? '🔤'
+                    ? <UiIcon name="type" />
                     : el.type === 'line'
-                      ? '✏️'
+                      ? <UiIcon name="pencil" />
                       : '')}
             </div>
 
@@ -2745,7 +2743,7 @@ function LayerTab() {
                 });
               }}
             >
-              {el.hidden ? '🙈' : '👁'}
+              <UiIcon name={el.hidden ? "eyeOff" : "eye"} size={18} />
             </button>
 
             {el.type !== 'line' && (
@@ -2759,7 +2757,7 @@ function LayerTab() {
                   update(el.id, { transformLocked: !el.transformLocked });
                 }}
               >
-                {el.transformLocked ? '🔒' : '🔓'}
+                <UiIcon name={el.transformLocked ? "lock" : "unlock"} size={18} />
               </button>
             )}
             <button type="button"
@@ -2770,7 +2768,7 @@ function LayerTab() {
                 update(el.id, { locked: !el.locked });
               }}
             >
-              {el.locked ? '編集🔒' : '編集'}
+              <span>編集</span>{el.locked && <UiIcon name="lock" size={14} />}
             </button>
           </div>
         );

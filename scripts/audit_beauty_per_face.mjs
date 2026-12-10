@@ -128,7 +128,7 @@ try {
   await page.locator('.extra-tool-grid button').filter({hasText:'ビューティー'}).click();
   await page.getByRole('button', { name: '左から2人目' }).waitFor({ timeout: 60000 });
   await page.getByRole('button', { name: '画像保存', exact: true }).click();
-  await page.getByRole('heading', { name: 'できあがり！' }).waitFor({ timeout: 45000 });
+  await page.getByRole('heading', { name: '画像保存' }).waitFor({ timeout: 45000 });
   assert.deepEqual(errors, []);
   console.log('Beauty per-face and sunglasses: PASS');
 } finally {

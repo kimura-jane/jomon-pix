@@ -536,7 +536,7 @@ export function TopBar({ layersOpen, layersAvailable, onToggleLayers, onCloseLay
 
   return (
     <header className="top">
-      {exportError && createPortal(<div className="ui-notice"><div role="alert">{exportError}</div><button type="button" aria-label={uiLanguage === 'en' ? 'Close' : '閉じる'} onClick={() => setExportError(null)}>×</button></div>, document.body)}
+      {exportError && createPortal(<div className="ui-notice"><div role="alert">{exportError}</div><button type="button" aria-label={uiLanguage === 'en' ? 'Close' : '閉じる'} onClick={() => setExportError(null)}><UiIcon name="close" /></button></div>, document.body)}
       <div className="brand">
         <span className="logo">JOMON PIX</span>
 
@@ -574,11 +574,7 @@ export function TopBar({ layersOpen, layersAvailable, onToggleLayers, onCloseLay
           title={layersOpen ? 'レイヤー一覧を閉じる' : 'レイヤー一覧を開く'}
           aria-expanded={layersOpen} aria-controls={layersOpen ? 'floating-layer-list' : undefined}
           disabled={!layersAvailable} onClick={onToggleLayers}>
-          <svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none"
-            stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-            <path d="m12 3 9 5-9 5-9-5 9-5Z" />
-            <path d="m3 12 9 5 9-5M3 16l9 5 9-5" />
-          </svg>
+          <UiIcon name="layers" size={23} />
         </button>
 
         <div className="bar-spacer" />
@@ -612,7 +608,7 @@ export function TopBar({ layersOpen, layersAvailable, onToggleLayers, onCloseLay
           ) : (
             <div style={{ marginTop: 6, fontSize: 11 }}>
               このまま画面を閉じると、変更内容が失われる可能性があります。
-              上の「画像保存」からPNG画像を書き出すか、📁から作品をバックアップしてください。
+              「画像保存」または「ファイル保存」で作品を保存してください。
               PNGは再編集用のバックアップではありません。
             </div>
           )}
