@@ -7,6 +7,8 @@ on:
       - scripts/audit_beauty_ui.mjs
       - .github/workflows/audit-beauty-ui.yml
       - src/lib/beautyProcessor.ts
+      - src/lib/faceMakeup.ts
+      - scripts/test_makeup_geometry.mjs
       - src/components/BeautyPanel.tsx
       - src/lib/makeupPresets.ts
       - scripts/audit_makeup_presets.mjs
@@ -17,6 +19,8 @@ on:
       - scripts/audit_beauty_ui.mjs
       - .github/workflows/audit-beauty-ui.yml
       - src/lib/beautyProcessor.ts
+      - src/lib/faceMakeup.ts
+      - scripts/test_makeup_geometry.mjs
       - src/components/BeautyPanel.tsx
       - src/lib/makeupPresets.ts
       - scripts/audit_makeup_presets.mjs
@@ -59,6 +63,7 @@ jobs:
             if curl -fsS http://127.0.0.1:4173/jomon-pix/ >/dev/null; then break; fi
             sleep 2
           done
+          node scripts/test_makeup_geometry.mjs
           node scripts/audit_beauty_ui.mjs
           node scripts/audit_makeup_presets.mjs
       - name: Upload QA results without committing to main

@@ -57,208 +57,235 @@ function locate(face: Landmark[], id: number, w: number, h: number): Vec {
   return { x: face[id].x * w, y: face[id].y * h };
 }
 
-function tracePolygon(
-  ctx: CanvasRenderingContext2D, face: Landmark[], ids: readonly number[], w: number, h: number,
-): void {
-  ctx.beginPath();
-  ids.forEach((id, n) => {
-    const p = locate(face, id, w, h);
-    if (n === 0) ctx.moveTo(p.x, p.y);
-    else ctx.lineTo(p.x, p.y);
-  });
-  ctx.closePath();
+// Ordered MediaPipe Face Mesh contours, from the inner to the outer eye corner.
+const EYES = [
+  { upper: [133,173,157,158,159,160,161,246,33],
+    lower: [133,155,154,153,145,144,163,7,33],
+    brow: [107,66,105,63,70], browLower: [55,65,52,53,46] },
+  { upper: [362,398,384,385,386,387,388,466,263],
+    lower: [362,382,381,380,374,373,390,249,263],
+    brow: [336,296,334,293,300], browLower: [285,295,282,283,276] },
+] as const;
+const OVAL = [10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109];
+const OUTER_LIPS = [61,185,40,39,37,0,267,269,270,409,291,375,321,405,314,17,84,181,91,146];
+const INNER_LIPS = [78,191,80,81,82,13,312,311,310,415,308,324,318,402,317,14,87,178,88,95];
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi,v));
+const sub = (a: Vec, b: Vec): Vec => ({x:a.x-b.x,y:a.y-b.y});
+const add = (a: Vec,b: Vec): Vec => ({x:a.x+b.x,y:a.y+b.y});
+const mul = (a: Vec,n: number): Vec => ({x:a.x*n,y:a.y*n});
+const length = (a: Vec) => Math.hypot(a.x,a.y);
+const dot = (a: Vec,b: Vec) => a.x*b.x+a.y*b.y;
+const lerp = (a: Vec,b: Vec,t: number): Vec => add(a,mul(sub(b,a),t));
+const mean = (points: Vec[]): Vec => mul(points.reduce(add,{x:0,y:0}),1/points.length);
+function contour(face: Landmark[], ids: readonly number[],w: number,h: number): Vec[] {
+  return ids.map(id => locate(face,id,w,h));
 }
-
-function drawEye(
-  ctx: CanvasRenderingContext2D, face: Landmark[],
-  w: number, h: number, ids: { inner: number; outer: number; upper: number; brow: number },
-  p: Palette,
-): void {
-  const inner = locate(face, ids.inner, w, h);
-  const outer = locate(face, ids.outer, w, h);
-  const upper = locate(face, ids.upper, w, h);
-  const brow = locate(face, ids.brow, w, h);
-  const eyeWidth = Math.hypot(outer.x - inner.x, outer.y - inner.y);
-  if (eyeWidth < 5) return;
-  const ux = (outer.x - inner.x) / eyeWidth;
-  const uy = (outer.y - inner.y) / eyeWidth;
-  let vx = -uy;
-  let vy = ux;
-  const center = { x: (inner.x + outer.x) / 2, y: (inner.y + outer.y) / 2 };
-  if ((upper.x - center.x) * vx + (upper.y - center.y) * vy < 0) {
-    vx = -vx; vy = -vy;
-  }
-  const browGap = Math.abs((brow.x - center.x) * vx + (brow.y - center.y) * vy);
-  // Keep eye shadow below the real eyebrow; never paint across the pupil.
-  const top = Math.max(.12, Math.min(.37, browGap / eyeWidth * .68));
+function append(ctx: CanvasRenderingContext2D, points: Vec[], close = false): void {
+  if (!points.length) return;
+  ctx.moveTo(points[0].x,points[0].y);
+  for (const pt of points.slice(1)) ctx.lineTo(pt.x,pt.y);
+  if (close) ctx.closePath();
+}
+function fillPolygon(ctx: CanvasRenderingContext2D, points: Vec[]): void {
+  ctx.beginPath(); append(ctx,points,true); ctx.fill();
+}
+// Clip to the face so tilted cheeks and outer eyeliner cannot spill into
+// hair or background. Do not remove photo pixels with destructive blending.
+function clipFace(ctx: CanvasRenderingContext2D,face: Landmark[],w: number,h: number): void {
+  ctx.beginPath(); append(ctx,contour(face,OVAL,w,h),true); ctx.clip();
+}
+function clipOutsideEye(ctx: CanvasRenderingContext2D, upper: Vec[], lower: Vec[]): void {
+  ctx.beginPath();
+  ctx.rect(-2,-2,4,4);
+  append(ctx,[...upper,...lower.slice(1,-1).reverse()],true);
+  ctx.clip('evenodd');
+}
+function strokeContour(ctx: CanvasRenderingContext2D, points: Vec[]): void {
+  ctx.beginPath(); append(ctx,points); ctx.stroke();
+}
+function drawEye(ctx: CanvasRenderingContext2D,face: Landmark[],w: number,h: number,
+  ids: typeof EYES[number], p: Palette, faceWidth: number): void {
+  const a = locate(face,ids.upper[0],w,h);
+  const b = locate(face,ids.upper[ids.upper.length-1],w,h);
+  const span = sub(b,a), eyeWidth = length(span);
+  // Tiny/foreshortened eyes are not reliable enough for distinct lashes.
+  if (eyeWidth < Math.max(5,faceWidth*.095)) return;
+  const u = mul(span,1/eyeWidth);
+  const center = lerp(a,b,.5);
+  let v = {x:-u.y,y:u.x};
+  const brow = mean(contour(face,ids.brow,w,h));
+  if (dot(sub(brow,center),v)<0) v=mul(v,-1);
+  const local = (pt: Vec): Vec => ({x:dot(sub(pt,center),u)/eyeWidth,y:dot(sub(pt,center),v)/eyeWidth});
+  const upper = contour(face,ids.upper,w,h).map(local);
+  const lower = contour(face,ids.lower,w,h).map(local);
+  const browGap = local(brow).y;
+  const opening = Math.max(...upper.map(pt=>pt.y))-Math.min(...lower.map(pt=>pt.y));
+  if (!Number.isFinite(browGap) || browGap < .11 || browGap > 1.15 || opening < -.025 || opening > .65) return;
+  const clearance = clamp(browGap-Math.max(...upper.map(pt=>pt.y)),.025,.40);
+  const lift = clamp(clearance*.65,.025,.24);
   ctx.save();
-  ctx.transform(ux, uy, vx, vy, center.x, center.y);
-  ctx.scale(eyeWidth, eyeWidth);
-  const shadow = ctx.createLinearGradient(0, 0, 0, top);
-  shadow.addColorStop(0, rgba(p.shadow, .11 * p.shadowAlpha));
-  shadow.addColorStop(.46, rgba(p.shadow, p.shadowAlpha));
-  shadow.addColorStop(1, rgba(p.shadow, 0));
-  ctx.fillStyle = shadow;
-  ctx.beginPath();
-  ctx.moveTo(-.51, .012);
-  ctx.bezierCurveTo(-.38, top * 1.03, .24, top * 1.18, .56, .026);
-  ctx.quadraticCurveTo(.05, -.017, -.51, .012);
-  ctx.closePath();
-  ctx.fill();
-
-  // Eyeliner follows the upper eye contour, then rises or droops at the wing.
-  ctx.strokeStyle = rgba(p.liner, p.linerAlpha);
-  ctx.lineWidth = Math.max(.018, p.linerAlpha * .044);
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  ctx.beginPath();
-  ctx.moveTo(-.48, .016);
-  ctx.bezierCurveTo(-.25, .095, .19, .09, .49, .005);
-  ctx.quadraticCurveTo(.49 + p.wing * .66, p.wingRise, .50 + p.wing, p.wingRise);
+  ctx.transform(u.x,u.y,v.x,v.y,center.x,center.y);
+  ctx.scale(eyeWidth,eyeWidth);
+  clipOutsideEye(ctx,upper,lower);
+  // Pigment starts exactly at the upper lid and fades toward the brow.
+  const shadowTop = upper.map((pt,i)=>({x:pt.x,y:pt.y+lift*Math.sin(Math.PI*i/(upper.length-1))}));
+  const gradient=ctx.createLinearGradient(0,0,0,Math.max(.09,Math.max(...shadowTop.map(pt=>pt.y))));
+  gradient.addColorStop(0,rgba(p.shadow,p.shadowAlpha*.42));
+  gradient.addColorStop(.42,rgba(p.shadow,p.shadowAlpha*.75));
+  gradient.addColorStop(1,rgba(p.shadow,0));
+  ctx.fillStyle=gradient;
+  fillPolygon(ctx,[...upper,...shadowTop.reverse()]);
+  ctx.lineCap='round'; ctx.lineJoin='round';
+  ctx.strokeStyle=rgba(p.liner,p.linerAlpha);
+  ctx.lineWidth=.012+p.linerAlpha*.025;
+  strokeContour(ctx,upper.map(pt=>({x:pt.x,y:pt.y+.008})));
+  const tip=upper[upper.length-1];
+  ctx.beginPath(); ctx.moveTo(tip.x,tip.y+.008);
+  ctx.quadraticCurveTo(tip.x+p.wing*.55,tip.y+p.wingRise*.65,tip.x+p.wing,tip.y+p.wingRise);
   ctx.stroke();
-
-  // Fine individual lashes, not a rectangular sticker stuck across the eye.
-  ctx.strokeStyle = rgba(p.liner, Math.min(.87, p.linerAlpha * .77));
-  ctx.lineWidth = .013 + p.lashLength * .019;
-  for (let i = 0; i < p.lashes; i++) {
-    const u = (i + .5) / p.lashes;
-    const x = -.35 + u * .81;
-    const y = .072 - .055 * Math.abs(x);
-    const height = p.lashLength * (.62 + .52 * u);
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.quadraticCurveTo(x + .033, y + height * .57,
-      x + .035 + .064 * u, y + height);
-    ctx.stroke();
+  if (opening>.035 && clearance>.05) {
+    // Roots are interpolated on the real lash line rather than a fixed arc.
+    for(let i=0;i<p.lashes;i++){
+      const t=.12+.76*(i+.5)/p.lashes;
+      const index=t*(upper.length-1);
+      const j=Math.min(upper.length-2,Math.floor(index));
+      const root=lerp(upper[j],upper[j+1],index-j);
+      const height=Math.min(clearance*.78,p.lashLength*(.62+.48*t));
+      ctx.strokeStyle=rgba(p.liner,Math.min(.82,p.linerAlpha*.74));
+      ctx.lineWidth=.009+p.lashLength*.013;
+      ctx.beginPath();ctx.moveTo(root.x,root.y+.008);
+      ctx.quadraticCurveTo(root.x+.025,root.y+height*.62,root.x+.02+.048*t,root.y+height);
+      ctx.stroke();
+    }
   }
-
-  if (p.bag > 0) {
-    // Tear-bag highlight and its soft lower boundary; x is eye width.
-    const bright = ctx.createLinearGradient(0, -.05, 0, -.25);
-    bright.addColorStop(0, `rgba(255,246,245,${p.bag * .37})`);
-    bright.addColorStop(1, 'rgba(255,246,245,0)');
-    ctx.fillStyle = bright;
-    ctx.beginPath();
-    ctx.moveTo(-.38, -.06);
-    ctx.quadraticCurveTo(0, -.29, .39, -.055);
-    ctx.quadraticCurveTo(0, -.14, -.38, -.06);
-    ctx.fill();
-    ctx.strokeStyle = rgba(p.shadow, p.bag * .23);
-    ctx.lineWidth = .012;
-    ctx.beginPath();
-    ctx.moveTo(-.34, -.19);
-    ctx.quadraticCurveTo(0, -.255, .34, -.17);
-    ctx.stroke();
+  if(p.bag>0 && opening>.035){
+    const extent=clamp(clearance*.7,.045,.13);
+    const bagEdge=lower.map((pt,i)=>({x:pt.x,y:pt.y-extent*Math.sin(Math.PI*i/(lower.length-1))}));
+    const bottom=Math.min(...bagEdge.map(pt=>pt.y));
+    const highlight=ctx.createLinearGradient(0,Math.min(...lower.map(pt=>pt.y)),0,bottom-.018);
+    highlight.addColorStop(0,rgba([255,246,245],p.bag*.24));
+    highlight.addColorStop(1,rgba([255,246,245],0));
+    ctx.fillStyle=highlight;
+    fillPolygon(ctx,[...lower,...bagEdge.slice().reverse()]);
+    ctx.strokeStyle=rgba(p.shadow,p.bag*.12);ctx.lineWidth=.009;
+    strokeContour(ctx,bagEdge.slice(1,-1));
   }
-
-  if (p.shimmer) {
-    ctx.fillStyle = 'rgba(255,247,239,.69)';
-    for (const [x, y, r] of [[.32, .22, .021], [.11, .30, .012], [.49, .14, .014]]) {
-      ctx.beginPath();
-      ctx.ellipse(x, y, r, r * 1.18, 0, 0, Math.PI * 2);
-      ctx.fill();
+  if(p.shimmer && clearance>.07){
+    ctx.fillStyle='rgba(255,247,239,.40)';
+    for(const i of [4,6]){
+      const pt=upper[i];ctx.beginPath();
+      ctx.ellipse(pt.x,pt.y+lift*.47,.012,.009,0,0,Math.PI*2);ctx.fill();
     }
   }
   ctx.restore();
 }
-
-function drawBrows(
-  ctx: CanvasRenderingContext2D, face: Landmark[], w: number, h: number,
-  faceWidth: number, p: Palette, style: MakeupStyleId,
-): void {
-  const browPaths = [
-    [70, 63, 105, 66, 107],
-    [336, 296, 334, 293, 300],
-  ];
-  ctx.save();
-  ctx.strokeStyle = rgba(p.brow, p.browAlpha);
-  ctx.lineWidth = Math.max(1, faceWidth * (style === 'gyaru' || style === 'y2k' ? .020 : .027));
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  for (const ids of browPaths) {
-    const points = ids.map((id) => locate(face, id, w, h));
-    ctx.beginPath();
-    ctx.moveTo(points[0].x, points[0].y);
-    for (let i = 1; i < points.length; i++) {
-      const last = points[i - 1];
-      const now = points[i];
-      ctx.quadraticCurveTo(last.x, last.y, (last.x + now.x) / 2, (last.y + now.y) / 2);
-    }
-    ctx.lineTo(points[points.length - 1].x, points[points.length - 1].y);
-    ctx.stroke();
-  }
-  ctx.restore();
-}
-
-function drawCheeks(
-  ctx: CanvasRenderingContext2D, face: Landmark[], w: number, h: number,
-  faceWidth: number, faceHeight: number, p: Palette, style: MakeupStyleId,
-): void {
-  for (const ids of [[117, 101, 205], [346, 330, 425]]) {
-    const pts = ids.map((id) => locate(face, id, w, h));
-    const x = pts.reduce((total, t) => total + t.x, 0) / pts.length;
-    const y = pts.reduce((total, t) => total + t.y, 0) / pts.length -
-      faceHeight * (style === 'pien' ? .068 : style === 'idol' ? .038 : 0);
-    const rx = faceWidth * (style === 'pien' ? .18 : .15);
-    const ry = faceWidth * (style === 'pien' ? .13 : .11);
+function drawBrows(ctx: CanvasRenderingContext2D,face: Landmark[],w: number,h: number,p: Palette): void {
+  for(const eye of EYES){
+    const top=contour(face,eye.brow,w,h);
+    const bottom=contour(face,eye.browLower,w,h);
+    // The two ordered rows have matching inner-to-outer direction.
+    const span=length(sub(top[0],top[top.length-1]));
+    if(span<6) continue;
     ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(1, ry / rx);
-    const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
-    gradient.addColorStop(0, rgba(p.cheek, style === 'pien' ? .31 : .18));
-    gradient.addColorStop(1, rgba(p.cheek, 0));
-    ctx.fillStyle = gradient;
-    ctx.beginPath();
-    ctx.arc(0, 0, rx, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.globalCompositeOperation='multiply';
+    const gradient=ctx.createLinearGradient(top[0].x,top[0].y,top[top.length-1].x,top[top.length-1].y);
+    gradient.addColorStop(0,rgba(p.brow,p.browAlpha*.20));
+    gradient.addColorStop(.5,rgba(p.brow,p.browAlpha*.62));
+    gradient.addColorStop(1,rgba(p.brow,p.browAlpha*.46));
+    ctx.fillStyle=gradient;
+    fillPolygon(ctx,[...top,...bottom.reverse()]);
     ctx.restore();
   }
 }
-
-const LIPS = [61, 40, 37, 0, 267, 270, 291, 321, 314, 17, 84, 91];
-function drawLips(
-  ctx: CanvasRenderingContext2D, face: Landmark[], w: number, h: number,
-  faceWidth: number, p: Palette,
-): void {
-  ctx.save();
-  ctx.fillStyle = rgba(p.lips, .36);
-  tracePolygon(ctx, face, LIPS, w, h);
-  ctx.fill();
-  if (p.gloss) {
-    const a = locate(face, 61, w, h);
-    const b = locate(face, 291, w, h);
-    const top = locate(face, 13, w, h);
-    const span = Math.max(1, Math.hypot(b.x - a.x, b.y - a.y));
-    ctx.strokeStyle = 'rgba(255,244,248,.44)';
-    ctx.lineWidth = Math.max(1, Math.min(faceWidth * .013, span * .07));
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(top.x - span * .24, top.y - span * .06);
-    ctx.quadraticCurveTo(top.x, top.y - span * .16, top.x + span * .18, top.y - span * .06);
-    ctx.stroke();
+function adaptiveColor(ctx: CanvasRenderingContext2D,face: Landmark[],w: number,h: number,color: Palette['cheek']): Palette['cheek'] {
+  // Sample a few in-face pixels only. Preserve the chosen hue, adapting
+  // brightness modestly to existing illumination rather than changing skin.
+  const pts=contour(face,[101,330,205,425],w,h);
+  let lum=0,count=0;
+  try{
+    for(const pt of pts){
+      const x=Math.round(pt.x),y=Math.round(pt.y);
+      if(x<0||x>=w||y<0||y>=h) continue;
+      const data=ctx.getImageData(x,y,1,1).data;
+      if(data[3]<200) continue;
+      lum+=.2126*data[0]+.7152*data[1]+.0722*data[2];count++;
+    }
+  }catch{return color;}
+  const factor=count?clamp(.76+(lum/count)/255*.36,.81,1.08):1;
+  return color.map(c=>Math.round(clamp(c*factor,0,255))) as Palette['cheek'];
+}
+function drawCheeks(ctx: CanvasRenderingContext2D,face: Landmark[],w: number,h: number,
+  faceWidth: number,p: Palette,style: MakeupStyleId,amount: number): void {
+  if(amount<=0)return;
+  const down=sub(locate(face,152,w,h),locate(face,10,w,h));
+  const d=length(down); if(d<1)return;
+  const v=mul(down,1/d), angle=Math.atan2(-v.x,v.y);
+  const nose=locate(face,1,w,h);
+  for(const ids of [[117,101,205],[346,330,425]]){
+    const center=mean(contour(face,ids,w,h));
+    const shift=style==='pien'?.046:style==='idol'?.027:0;
+    const c=sub(center,mul(down,shift));
+    const localSpan=length(sub(center,nose));
+    const rx=Math.min(faceWidth*(style==='pien'?.16:.145),localSpan*.52);
+    if(rx<2)continue;
+    ctx.save();ctx.translate(c.x,c.y);ctx.rotate(angle);ctx.scale(1,.68);
+    const g=ctx.createRadialGradient(0,0,rx*.05,0,0,rx);
+    g.addColorStop(0,rgba(p.cheek,amount));g.addColorStop(.55,rgba(p.cheek,amount*.45));g.addColorStop(1,rgba(p.cheek,0));
+    ctx.fillStyle=g;ctx.beginPath();ctx.arc(0,0,rx,0,Math.PI*2);ctx.fill();ctx.restore();
+  }
+}
+function drawLips(ctx: CanvasRenderingContext2D,face: Landmark[],w: number,h: number,
+  p: Palette,style: MakeupStyleId,amount: number): void {
+  if(amount<=0)return;
+  const outer=contour(face,OUTER_LIPS,w,h),inner=contour(face,INNER_LIPS,w,h);
+  const a=locate(face,61,w,h),b=locate(face,291,w,h);
+  const span=length(sub(b,a));if(span<4)return;
+  const top=locate(face,0,w,h),bottom=locate(face,17,w,h);
+  if(length(sub(bottom,top))<1)return;
+  // Exact outer AND inner lip contours: the mouth opening, teeth and tongue
+  // stay untouched, including in wide smiles. Clip gloss to the same ring.
+  ctx.save();ctx.beginPath();append(ctx,outer,true);append(ctx,inner,true);ctx.clip('evenodd');
+  const g=ctx.createLinearGradient(top.x,top.y,bottom.x,bottom.y);
+  g.addColorStop(0,rgba(p.lips,amount*(style==='korean'?.52:.76)));
+  g.addColorStop(.42,rgba(p.lips,amount));
+  g.addColorStop(.68,rgba(p.lips,amount));
+  g.addColorStop(1,rgba(p.lips,amount*.65));
+  ctx.fillStyle=g;
+  ctx.beginPath();append(ctx,outer,true);ctx.fill();
+  if(p.gloss){
+    const mid=lerp(locate(face,14,w,h),bottom,.56);
+    const r=Math.max(.5,Math.min(span*.20,length(sub(bottom,locate(face,14,w,h)))*.65));
+    ctx.save();ctx.translate(mid.x,mid.y);ctx.rotate(Math.atan2(b.y-a.y,b.x-a.x));ctx.scale(1,.33);
+    const shine=ctx.createRadialGradient(0,0,0,0,0,r);
+    shine.addColorStop(0,'rgba(255,246,247,.27)');shine.addColorStop(1,'rgba(255,246,247,0)');
+    ctx.fillStyle=shine;ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.fill();ctx.restore();
   }
   ctx.restore();
 }
-
-export function renderFaceMakeup(
-  ctx: CanvasRenderingContext2D,
-  face: Landmark[],
-  imageWidth: number,
-  imageHeight: number,
-  style: MakeupStyleId,
-  faceWidth: number,
-  faceHeight: number,
-): void {
-  if (face.length < 468 || faceWidth < 18 || faceHeight < 18) return;
-  const palette = COLORS[style];
-  if (!palette) return;
-  ctx.save();
-  drawCheeks(ctx, face, imageWidth, imageHeight, faceWidth, faceHeight, palette, style);
-  drawBrows(ctx, face, imageWidth, imageHeight, faceWidth, palette, style);
-  drawEye(ctx, face, imageWidth, imageHeight,
-    { inner: 133, outer: 33, upper: 159, brow: 105 }, palette);
-  drawEye(ctx, face, imageWidth, imageHeight,
-    { inner: 362, outer: 263, upper: 386, brow: 334 }, palette);
-  drawLips(ctx, face, imageWidth, imageHeight, faceWidth, palette);
+function validFace(face: Landmark[],faceWidth: number,faceHeight: number): boolean {
+  return face.length>=468 && faceWidth>=18 && faceHeight>=18 &&
+    face.every(pt=>Number.isFinite(pt.x)&&Number.isFinite(pt.y));
+}
+export function renderFaceMakeup(ctx: CanvasRenderingContext2D,face: Landmark[],w: number,h: number,
+  style: MakeupStyleId,faceWidth: number,faceHeight: number,lip=0,blush=0): void {
+  if(!validFace(face,faceWidth,faceHeight))return;
+  const base=COLORS[style];if(!base)return;
+  const p={...base,cheek:adaptiveColor(ctx,face,w,h,base.cheek),lips:adaptiveColor(ctx,face,w,h,base.lips)};
+  ctx.save();clipFace(ctx,face,w,h);
+  // Apply preset and slider pigment in ONE pass. Zero sliders still retain
+  // the selected cosmetic style, as before; manual adjustments add intensity.
+  drawCheeks(ctx,face,w,h,faceWidth,p,style,(style==='pien'?.24:.13)+clamp(blush,0,100)*.0023);
+  drawBrows(ctx,face,w,h,p);
+  for(const eye of EYES)drawEye(ctx,face,w,h,eye,p,faceWidth);
+  drawLips(ctx,face,w,h,p,style,.30+clamp(lip,0,100)*.0034);
+  ctx.restore();
+}
+export function renderManualMakeup(ctx: CanvasRenderingContext2D,face: Landmark[],w: number,h: number,
+  faceWidth: number,faceHeight: number,lip: number,blush: number): void {
+  if(!validFace(face,faceWidth,faceHeight)||!(lip>0||blush>0))return;
+  const p: Palette={...COLORS.natural,cheek:[234,72,113],lips:[179,62,99],gloss:false};
+  ctx.save();clipFace(ctx,face,w,h);
+  drawCheeks(ctx,face,w,h,faceWidth,p,'natural',clamp(blush,0,100)*.0023);
+  drawLips(ctx,face,w,h,p,'natural',clamp(lip,0,100)*.0034);
   ctx.restore();
 }
