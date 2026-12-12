@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'src/**'
+      - 'index.html'
       - 'package.json'
       - 'package-lock.json'
       - 'scripts/test_hair_smart_erase.mjs'
@@ -48,3 +49,11 @@ jobs:
           node scripts/test_hair_smart_erase.mjs
           node scripts/test_eraser_portrait_layout.mjs
           node scripts/test_ui_polish.mjs
+
+      - name: Upload editor screenshot evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-polish-screenshots
+          path: docs/audit/ui-polish/
+          if-no-files-found: warn

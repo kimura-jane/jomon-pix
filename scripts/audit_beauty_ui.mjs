@@ -50,7 +50,7 @@ const waitWork = async (predicate, label) => {
 };
 
 try {
-  await page.goto('http://127.0.0.1:4173/jomon-pix/', { waitUntil: 'networkidle' });
+  await page.goto('http://127.0.0.1:4173/jomon-pix/', { waitUntil: 'domcontentloaded' });
   await page.locator('input[type="file"][accept="image/*"]').first()
     .setInputFiles('/tmp/beauty-portrait.jpg');
   await page.waitForTimeout(450);
@@ -132,6 +132,34 @@ try {
     'Releasing comparison did not restore the processed image');
   report.checks.push('Press-and-hold before/after comparison toggles original pixels');
   report.compareDelta = { beforePixels, afterPixels };
+  // Measure real displayed canvas during the debounce and processing window.
+  // The old preview implementation reverted to the unedited source here.
+  fs.mkdirSync('docs/audit/beauty-visuals',{recursive:true});
+  await page.screenshot({path:'docs/audit/beauty-visuals/before-adjustment.png'});
+  await page.evaluate(() => {
+    const stats={frames:0,reverted:0,minChanged:Infinity,start:performance.now(),firstProcessing:null,readyMs:null,active:true};
+    window.__beautyFlicker=stats;
+    const observe=()=>{
+      if(!stats.active)return;
+      const node=document.querySelector('[data-beauty-state]');
+      if(node?.getAttribute('data-beauty-state')==='processing'){
+        if(stats.firstProcessing===null)stats.firstProcessing=performance.now();
+        const c=document.querySelector('.konvajs-content canvas'),prev=window.__beautyBaseline;
+        if(c instanceof HTMLCanvasElement&&c.width===prev.width&&c.height===prev.height){
+          const data=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+          let changed=0;
+          for(let i=0;i<data.length;i+=4){
+            if(Math.abs(data[i]-prev.pixels[i])+Math.abs(data[i+1]-prev.pixels[i+1])+Math.abs(data[i+2]-prev.pixels[i+2])>24)changed++;
+          }
+          stats.frames++;stats.minChanged=Math.min(stats.minChanged,changed);
+          if(changed<prev.width*prev.height*.001)stats.reverted++;
+        }
+      }else if(stats.firstProcessing!==null&&node?.getAttribute('data-beauty-state')==='ready'){
+        stats.readyMs=performance.now()-stats.firstProcessing;stats.active=false;return;
+      }
+      requestAnimationFrame(observe);
+    };requestAnimationFrame(observe);
+  });
 
   const state = await waitWork(
     (work) => work.elements.some((el) => el.type === 'image' && el.beauty?.smooth === 100),
@@ -143,6 +171,12 @@ try {
   await page.getByRole('slider', { name: '小顔' }).focus();
   await page.keyboard.press('End');
   await page.locator('[data-beauty-state="ready"]').waitFor({ timeout: 45000 });
+  await page.waitForFunction(()=>window.__beautyFlicker?.active===false,{timeout:45000});
+  report.previewContinuity=await page.evaluate(()=>window.__beautyFlicker);
+  assert(report.previewContinuity.frames>0,'No pending frames measured');
+  assert.equal(report.previewContinuity.reverted,0,'Preview returned to the original during adjustment');
+  assert(report.previewContinuity.minChanged>visualDelta.changedPixels*.5,'Previous edit was not preserved during recalculation');
+  await page.screenshot({path:'docs/audit/beauty-visuals/after-adjustment.png'});
   const state2 = await waitWork(
     (work) => work.elements.some((el) => el.type === 'image' && el.beauty?.slim === 100),
     'beauty slim saved in IndexedDB',

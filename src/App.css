@@ -28,7 +28,7 @@ button { font-family: inherit; color: inherit; }
   background: linear-gradient(90deg, var(--pink), var(--purple)); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .app-icon-setting { margin-left: auto; flex: none; display: flex; align-items: center; justify-content: center; gap: 3px;
   min-height: 30px; padding: 4px 7px; border-radius: 999px; border: 1px solid #edd1e2;
-  background: #fff8fc; font-size: 13px; color: #b44e97; font-weight: 700; cursor: pointer; }
+  background: #fff8fc; font-size: 13px; color: #85265f; font-weight: 700; cursor: pointer; }
 .app-icon-setting-label { font-size: 10px; white-space: nowrap; }
 .app-icon-setting:focus-visible { outline: 2px solid #c257a1; outline-offset: 2px; }
 .privacy-link { flex: none; white-space: nowrap; font-size: 11px; color: #77566f; padding: 6px 3px;
@@ -162,7 +162,7 @@ textarea.input { width: 100%; border: 0; border-radius: 14px; padding: 10px 12px
   justify-content: center;
   gap: 6px;
   min-width: 0;
-  min-height: 42px;
+  min-height: 44px;
   padding: 8px 10px;
   border: 2px solid transparent;
   border-radius: 12px;
@@ -322,7 +322,7 @@ textarea.input { width: 100%; border: 0; border-radius: 14px; padding: 10px 12px
 .extra-tool-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
 .extra-tool-grid .tab { min-width: 0; min-height: 66px; background: #fff; color: #80516f; white-space: normal; }
 .extra-tool-grid .tab.on { background: #ffe8f4; color: #b32978; }
-.panel-content .chip, .panel-content .seg button { min-height: 40px; }
+.panel-content .chip, .panel-content .seg button { min-height: 44px; }
 .panel-content input[type=range] { min-width: 0; min-height: 34px; accent-color: var(--pink); }
 .panel-content textarea { font-size: 16px; }
 .panel-content .label, .panel-content .slider { color: #78576d; }

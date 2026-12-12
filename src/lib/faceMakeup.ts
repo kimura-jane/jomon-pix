@@ -119,7 +119,9 @@ function drawEye(ctx: CanvasRenderingContext2D,face: Landmark[],w: number,h: num
   const upper = contour(face,ids.upper,w,h).map(local);
   const lower = contour(face,ids.lower,w,h).map(local);
   const browGap = local(brow).y;
-  const opening = Math.max(...upper.map(pt=>pt.y))-Math.min(...lower.map(pt=>pt.y));
+  // Measure the gap at corresponding points, not the overall vertical
+  // span: a curved but closed lid must not be mistaken for an open eye.
+  const opening = Math.max(...upper.map((pt,i)=>pt.y-lower[i].y));
   if (!Number.isFinite(browGap) || browGap < .11 || browGap > 1.15 || opening < -.025 || opening > .65) return;
   const clearance = clamp(browGap-Math.max(...upper.map(pt=>pt.y)),.025,.40);
   const lift = clamp(clearance*.65,.025,.24);
