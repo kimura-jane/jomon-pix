@@ -1,17 +1,19 @@
 import { uiMessage } from '../lib/uiLanguage';
+import { UiIcon } from './UiIcon';
+import { isMosaicEdit, MAX_MOSAIC_STEPS, MAX_MOSAIC_STROKES, MAX_MOSAIC_POINTS } from '../lib/mosaicEdit';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAutosaveStatus, useEditor } from '../store';
 import { removeBg } from '../lib/removeBg';
 import { isNativeApp } from '../lib/nativeFileShare';
-import type { ImageEl } from '../types';
+import type { ImageEl, MosaicEdit, MosaicStep, MosaicMode, MosaicPoint, MosaicRegion, MosaicStroke } from '../types';
 import { getPhotoLabel } from '../lib/photoAttachments';
 import { drawMosaicEffect, MOSAIC_EFFECT_OPTIONS, type MosaicEffect } from '../lib/mosaicEffects';
 
-type Mode = 'rectangle' | 'brush' | 'all' | 'background';
-type Point = { x: number; y: number };
-type Region = { start: Point; end: Point };
-type Stroke = { points: Point[]; size: number };
+type Mode = MosaicMode;
+type Point = MosaicPoint;
+type Region = MosaicRegion;
+type Stroke = MosaicStroke;
 type View = { width: number; height: number };
 type DraftSelection = { mode: Mode; region: Region | null; strokes: Stroke[] };
 type Camera = { zoom: number; x: number; y: number };
@@ -143,29 +145,56 @@ function pixelate(
   return output.toDataURL(preview ? 'image/jpeg' : jpeg ? 'image/jpeg' : 'image/png', 0.87);
 }
 
+// Rebuild only inside an explicit mosaic action. The main editor continues
+// to render the already flattened src; it never flashes the original.
+async function replayMosaic(baseSrc: string, steps: MosaicStep[]): Promise<string> {
+  let src = baseSrc;
+  for (const step of steps) {
+    const img = await loadProcessedImage(src);
+    const mask = step.foregroundMask ? await loadProcessedImage(step.foregroundMask) : null;
+    src = pixelate(img, step.mode, step.effect, step.tileSize, step.region, step.strokes, mask);
+  }
+  return src;
+}
+
+function subjectMask(foreground: HTMLImageElement, source: HTMLImageElement): string {
+  const canvas = createCanvas(source.naturalWidth, source.naturalHeight);
+  const ctx = context(canvas);
+  ctx.drawImage(foreground, 0, 0, canvas.width, canvas.height);
+  // Keep only alpha coverage, not a second copy of the person's RGB pixels.
+  ctx.globalCompositeOperation = 'source-in';
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/png');
+}
+
 function MosaicDialog({
   photo,
   mode: initialMode,
   effect,
   onEffectChange,
+  reedit,
   onClose,
 }: {
   photo: ImageEl;
   mode: Mode;
   effect: MosaicEffect;
   onEffectChange: (effect: MosaicEffect) => void;
+  reedit: boolean;
   onClose: () => void;
 }) {
-  const [mode, setMode] = useState<Mode>(initialMode);
+  const savedEdit = photo.mosaicEdit;
+  const previousStep = reedit && savedEdit ? savedEdit.steps[savedEdit.steps.length - 1] : undefined;
+  const [mode, setMode] = useState<Mode>(previousStep?.mode ?? initialMode);
   const [source, setSource] = useState<HTMLImageElement | null>(null);
   const [effectThumbnails, setEffectThumbnails] = useState<Partial<Record<MosaicEffect, string>>>({});
   const [previewSrc, setPreviewSrc] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [working, setWorking] = useState(false);
-  const [tileSize, setTileSize] = useState(22);
-  const [brushPercent, setBrushPercent] = useState(12);
-  const [region, setRegion] = useState<Region | null>(null);
-  const [strokes, setStrokes] = useState<Stroke[]>([]);
+  const [tileSize, setTileSize] = useState(previousStep?.tileSize ?? 22);
+  const [brushPercent, setBrushPercent] = useState(previousStep?.brushPercent ?? 12);
+  const [region, setRegion] = useState<Region | null>(previousStep?.region ?? null);
+  const [strokes, setStrokes] = useState<Stroke[]>(previousStep?.strokes ?? []);
   const [history, setHistory] = useState<DraftSelection[]>([]);
   const [view, setView] = useState<View>({ width: 0, height: 0 });
   const [camera, setCamera] = useState<Camera>(FIT);
@@ -193,13 +222,19 @@ function MosaicDialog({
     img.onerror = () => {
       if (valid) setError('画像の読み込みに失敗しました');
     };
-    img.src = photo.src;
+    if (reedit && savedEdit) {
+      void replayMosaic(savedEdit.baseSrc, savedEdit.steps.slice(0, -1)).then(src => {
+        if (valid) img.src = src;
+      }).catch(() => {
+        if (valid) setError('モザイクを再編集できませんでした。');
+      });
+    } else img.src = photo.src;
     return () => {
       valid = false;
       img.onload = null;
       img.onerror = null;
     };
-  }, [photo.src]);
+  }, [photo.src, savedEdit, reedit]);
 
   useEffect(() => {
     if (!source || !spaceRef.current) return;
@@ -272,6 +307,10 @@ function MosaicDialog({
   // Show the actual selected-area effect before committing. Background-only
   // needs subject AI and therefore remains unchanged until Apply is pressed.
   useEffect(() => {
+    if (mode === 'background' && reedit && previousStep?.mode === 'background') {
+      setPreviewSrc(photo.src);
+      return;
+    }
     if (!source || mode === 'background' ||
         (mode === 'rectangle' && !region) ||
         (mode === 'brush' && strokes.length === 0)) {
@@ -289,7 +328,7 @@ function MosaicDialog({
       }
     }, 130);
     return () => { active = false; window.clearTimeout(timer); };
-  }, [source, mode, effect, tileSize, region, strokes]);
+  }, [source, mode, effect, tileSize, region, strokes, reedit, previousStep, photo.src]);
 
   const reset = () => {
     setRegion(null);
@@ -336,8 +375,12 @@ function MosaicDialog({
   };
 
   const clearSelection = () => {
-    if (drawingRef.current !== null || (!region && !strokes.length)) return;
+    if (working || drawingRef.current !== null) return;
+    if (mode === 'rectangle' && !region || mode === 'brush' && !strokes.length) return;
     rememberSelection();
+    // Entire/background selections become an empty range instead of keeping
+    // an invisible full-image effect after Clear.
+    if (mode === 'all' || mode === 'background') setMode('rectangle');
     reset();
   };
 
@@ -397,6 +440,11 @@ function MosaicDialog({
     if (!rect || point.x < rect.left || point.x > rect.right || point.y < rect.top || point.y > rect.bottom) return;
     const p = getPoint(point.x, point.y);
     if (!p) return;
+    if (mode === 'brush' && (strokes.length >= MAX_MOSAIC_STROKES ||
+        strokes.reduce((sum, s) => sum + s.points.length, 0) >= MAX_MOSAIC_POINTS)) {
+      setError('ブラシの上限です。適用してから追加してください。');
+      return;
+    }
     beforeStroke.current = { mode, region, strokes };
     drawingRef.current = event.pointerId;
     if (mode === 'rectangle') {
@@ -440,7 +488,7 @@ function MosaicDialog({
     } else if (mode === 'brush') {
       setStrokes((old) => {
         const last = old.length - 1;
-        if (last < 0) return old;
+        if (last < 0 || old.reduce((sum, stroke) => sum + stroke.points.length, 0) >= MAX_MOSAIC_POINTS) return old;
         const next = old.slice();
         next[last] = { ...next[last], points: [...next[last].points, p] };
         return next;
@@ -486,10 +534,16 @@ function MosaicDialog({
       // 他の加工ではAI不要。「背景だけ」は端末内AIで被写体を判定する。
       // Web版のみモデル取得に通信を利用する場合がある。
       let foreground: HTMLImageElement | null = null;
+      let foregroundMask: string | undefined;
       if (mode === 'background') {
         try {
-          const extracted = await removeBg(photo.src);
-          foreground = await loadProcessedImage(extracted);
+          if (previousStep?.foregroundMask) {
+            foregroundMask = previousStep.foregroundMask;
+          } else {
+            const extracted = await removeBg(source.src);
+            foregroundMask = subjectMask(await loadProcessedImage(extracted), source);
+          }
+          foreground = await loadProcessedImage(foregroundMask);
         } catch (error) {
           console.error('[JOMON pix] 背景だけモザイク: 被写体の検出に失敗', error);
           throw new Error(
@@ -504,14 +558,21 @@ function MosaicDialog({
       const state = useEditor.getState();
       const latest = state.elements.find((el) => el.id === photo.id);
       if (!latest || latest.type !== 'image' ||
-          latest.src !== photo.src || latest.locked || latest.hidden) {
+          latest.src !== photo.src || latest.mosaicEdit !== savedEdit || latest.locked || latest.hidden) {
         throw new Error('画像が変更されました。画面を閉じて選び直してください');
       }
 
+      const step: MosaicStep = { mode, effect, tileSize, brushPercent, region, strokes,
+        ...(foregroundMask ? { foregroundMask } : {}) };
+      const edit: MosaicEdit = {
+        baseSrc: savedEdit?.baseSrc ?? photo.src,
+        steps: [...(reedit ? savedEdit?.steps.slice(0, -1) ?? [] : savedEdit?.steps ?? []), step],
+      };
+      if (!isMosaicEdit(edit)) throw new Error('モザイクの保存上限です。範囲や回数を減らしてください。');
       const result = pixelate(source, mode, effect, tileSize, region, strokes, foreground);
-      // Only the bitmap changes; position, size, rotation, locks and child layers remain intact.
+      // Commit the flattened bitmap and the editable recipe atomically.
       state.endHistoryGroup();
-      state.update(photo.id, { src: result });
+      state.update(photo.id, { src: result, mosaicEdit: edit });
       window.dispatchEvent(new Event('jomon-pix:fit-canvas'));
       const saved = useAutosaveStatus.getState();
       if (saved.status === 'failed') {
@@ -544,11 +605,7 @@ function MosaicDialog({
         }}
       >
         <div className="mosaic-dialog-heading">
-          <h3>▦ モザイク加工</h3>
-          <button type="button" className="btn mosaic-undo" aria-label="戻す"
-            disabled={working || !history.length} onClick={undoSelection}>
-            ↶ <span>戻す</span>
-          </button>
+          <h3>{reedit ? 'モザイクを再編集' : 'モザイク加工'}</h3>
         </div>
         <div className="mosaic-styles" role="group" aria-label="モザイクの種類">
           {MOSAIC_EFFECT_OPTIONS.map((option) => (
@@ -649,7 +706,7 @@ function MosaicDialog({
               }}
             >
               <img
-                src={previewSrc ?? photo.src}
+                src={previewSrc ?? source.src}
                 alt="モザイク対象の写真"
                 draggable={false}
                 style={{
@@ -718,6 +775,13 @@ function MosaicDialog({
           )}
         </div>
 
+        <div className="mosaic-draft-actions">
+          <button type="button" className="chip" aria-label="戻す" disabled={working || !history.length}
+            onClick={undoSelection}><UiIcon name="undo" size={18}/><span>戻す</span></button>
+          <button type="button" className="chip" disabled={working ||
+            (mode === 'rectangle' && !region) || (mode === 'brush' && !strokes.length)}
+            onClick={clearSelection}><UiIcon name="eraser" size={18}/><span>全解除</span></button>
+        </div>
         {effect !== 'black' && <label className="slider">
           {effect === 'blur' ? 'ぼかしの強さ' : 'モザイクの粗さ'} {tileSize}px
           <input
@@ -746,16 +810,6 @@ function MosaicDialog({
           </label>
         )}
 
-        {(mode === 'rectangle' || mode === 'brush') && (
-          <button
-            type="button"
-            className="chip"
-            disabled={working || (!region && !strokes.length)}
-            onClick={clearSelection}
-          >
-            指定した範囲をクリア
-          </button>
-        )}
 
         {error && (
           <p role="alert" style={{ margin: 0, color: '#c02660', fontSize: 13 }}>
@@ -798,7 +852,9 @@ export function MosaicPanel() {
   const { elements, selectedId, select } = useEditor();
   const [mode, setMode] = useState<Mode>('rectangle');
   const [effect, setEffect] = useState<MosaicEffect>('pixel');
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<{ kind: 'add' | 'reedit'; photoId: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
   const photos = elements.filter(
     (el): el is ImageEl => el.type === 'image' && !el.locked && !el.hidden,
   );
@@ -806,6 +862,29 @@ export function MosaicPanel() {
   // どのモードも、選択中の写真を処理する。
   // 「背景だけ」はキャンバスの最背面画像という意味ではない。
   const target = selected ?? photos[photos.length - 1];
+  const edit = target?.mosaicEdit;
+  const dialogPhoto = open ? photos.find(photo => photo.id === open.photoId) : undefined;
+  const restoreMosaic = async (all: boolean) => {
+    if (!target || !edit || busy || !isMosaicEdit(edit)) return;
+    setBusy(true);
+    setError('');
+    try {
+      const steps = all ? [] : edit.steps.slice(0, -1);
+      const src = await replayMosaic(edit.baseSrc, steps);
+      const state = useEditor.getState();
+      const latest = state.elements.find(el => el.id === target.id);
+      if (!latest || latest.type !== 'image' || latest.src !== target.src ||
+          latest.mosaicEdit !== edit || latest.locked || latest.hidden) {
+        throw new Error('画像が変更されました。画面を閉じて選び直してください');
+      }
+      state.endHistoryGroup();
+      state.update(target.id, { src, mosaicEdit: steps.length ? { baseSrc: edit.baseSrc, steps } : undefined });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'モザイクを解除できませんでした。');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <>
@@ -869,8 +948,8 @@ export function MosaicPanel() {
           <button
             type="button"
             className="big-btn"
-            disabled={!target}
-            onClick={() => setOpen(true)}
+            disabled={!target || busy || (edit?.steps.length ?? 0) >= MAX_MOSAIC_STEPS}
+            onClick={() => target && setOpen({ kind: 'add', photoId: target.id })}
           >
             {mode === 'all'
               ? '▦ 全体にモザイク'
@@ -878,16 +957,32 @@ export function MosaicPanel() {
                 ? '▦ 背景だけモザイク'
                 : '▦ 範囲を指定'}
           </button>
+          {edit && <div className="mosaic-draft-actions mosaic-saved-actions" role="group" aria-label="適用済みモザイク">
+            <button type="button" className="chip" disabled={busy} onClick={() => void restoreMosaic(false)}>
+              <UiIcon name="undo" size={18}/><span>モザイクを戻す</span></button>
+            <button type="button" className="chip" disabled={busy} onClick={() => void restoreMosaic(true)}>
+              <UiIcon name="eraser" size={18}/><span>全解除</span></button>
+            <button type="button" className="chip" disabled={busy} onClick={() => {
+              const last = edit.steps[edit.steps.length - 1];
+              if (!last) return;
+              setEffect(last.effect);
+              if (target) setOpen({ kind: 'reedit', photoId: target.id });
+            }}><UiIcon name="pencil" size={18}/><span>再編集</span></button>
+          </div>}
+          {busy && <p role="status" className="hint-s">加工中…</p>}
+          {error && <p role="alert" className="hint-s">{error}</p>}
+          {(edit?.steps.length ?? 0) >= MAX_MOSAIC_STEPS && <p className="hint-s">モザイクの保存上限です。再編集または解除してください。</p>}
         </>
       )}
-      {open && target && (
+      {open && dialogPhoto && (
         <MosaicDialog
-          key={target.id + ':' + mode}
-          photo={target}
+          key={dialogPhoto.id + ':' + mode + ':' + open.kind}
+          reedit={open.kind === 'reedit'}
+          photo={dialogPhoto}
           mode={mode}
           effect={effect}
           onEffectChange={setEffect}
-          onClose={() => setOpen(false)}
+          onClose={() => setOpen(null)}
         />
       )}
     </>

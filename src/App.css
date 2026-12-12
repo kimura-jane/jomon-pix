@@ -449,3 +449,7 @@ textarea.input { width: 100%; border: 0; border-radius: 14px; padding: 10px 12px
 
 .makeup-preset-strip { display: flex; align-items: center; gap: 6px; overflow-x: auto; overscroll-behavior-x: contain; padding: 2px 1px 4px; }
 .makeup-preset-strip .makeup-preset-grid { flex: 0 0 auto; overflow: visible; padding: 0; }
+
+.mosaic-draft-actions { display: flex; gap: 6px; flex: none; }
+.mosaic-draft-actions .chip { display: flex; align-items: center; justify-content: center; gap: 4px; flex: 1; min-width: 0; min-height: 44px; font-size: 12px; padding: 4px 6px; }
+.mosaic-saved-actions { margin-top: 6px; }

@@ -9,6 +9,7 @@ import { SaveModal } from './SaveModal';
 import { AppIconPicker } from './AppIconPicker';
 import { isNativeApp, shareNativeFile } from '../lib/nativeFileShare';
 import type { CanvasEl } from '../types';
+import { isMosaicEdit } from '../lib/mosaicEdit';
 import { SCENE_IDS, SOCIAL_IDS, type SceneId, type SocialId } from '../lib/scenePresets';
 
 type Artwork = {
@@ -228,6 +229,7 @@ function isCanvasElement(value: unknown): value is CanvasEl {
     case 'image':
       return (
         isImageSource(value.src) &&
+        (value.mosaicEdit === undefined || isMosaicEdit(value.mosaicEdit)) &&
         isFiniteNumber(value.width) && value.width > 0 &&
         isFiniteNumber(value.height) && value.height > 0 &&
         ['none', 'vivid', 'mono', 'sepia', 'soft', 'cool'].includes(
@@ -666,7 +668,7 @@ export function TopBar({ layersOpen, layersAvailable, onToggleLayers, onCloseLay
               }}
             />
 
-            <p className="hint">※復元すると今の作品が置き換わります。バックアップには写真も含まれます。</p>
+            <p className="hint">※復元すると今の作品が置き換わります。バックアップには加工前の写真も含まれます。</p>
 
             <button type="button" className="btn big ghost" disabled={workBusy}
               onClick={() => setWorkOpen(false)}>

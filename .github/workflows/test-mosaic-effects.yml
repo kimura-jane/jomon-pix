@@ -12,6 +12,9 @@ on:
   pull_request:
     paths:
       - 'src/lib/mosaicEffects.ts'
+      - 'src/lib/mosaicEdit.ts'
+      - 'src/store.ts'
+      - 'src/types.ts'
       - 'src/components/MosaicPanel.tsx'
       - 'src/components/TopBar.tsx'
       - 'src/lib/uiLanguage.ts'

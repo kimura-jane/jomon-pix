@@ -135,6 +135,82 @@ try {
   assert.equal(reverted, storedOriginal, 'Undo must restore the stored original photo');
   await page.getByRole('button', { name: 'キャンセル' }).click();
 
+  // Persist an editable rectangle, add a second operation, reload, and
+  // re-edit/undo just the last operation without undoing other project edits.
+  const readPhoto = async () => page.evaluate(async () => {
+    const db = await new Promise((resolve,reject) => {
+      const req=indexedDB.open('jomon-pix-projects-v1',1);
+      req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+    });
+    try {
+      const raw=await new Promise((resolve,reject)=>{
+        const req=db.transaction('work','readonly').objectStore('work').get('jomon-pix-work');
+        req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+      });
+      return typeof raw==='string'?JSON.parse(raw).state.elements.find(e=>e.type==='image'):null;
+    } finally { db.close(); }
+  });
+  const waitPhoto = async (predicate,label) => {
+    const end=Date.now()+30000;
+    while(Date.now()<end){
+      const p=await readPhoto();
+      if(p&&predicate(p))return p;
+      await page.waitForTimeout(150);
+    }
+    throw Error('Mosaic saved state did not reach: '+label);
+  };
+  await page.getByRole('button',{name:'▦ 全体にモザイク'}).click();
+  await dialog.getByRole('button',{name:'範囲指定',exact:true}).click();
+  await styles.nth(5).click();
+  await image.waitFor();
+  await image.evaluate(el=>el.decode());
+  const box=await image.boundingBox();assert(box);
+  await page.mouse.move(box.x+box.width*.18,box.y+box.height*.2);
+  await page.mouse.down();await page.mouse.move(box.x+box.width*.45,box.y+box.height*.48,{steps:5});await page.mouse.up();
+  await dialog.locator('svg rect[stroke-dasharray]').waitFor();
+  await dialog.getByRole('button',{name:'全解除',exact:true}).click();
+  assert.equal(await dialog.locator('svg rect[stroke-dasharray]').count(),0);
+  await dialog.getByRole('button',{name:'戻す',exact:true}).click();
+  await dialog.locator('svg rect[stroke-dasharray]').waitFor();
+  await dialog.getByRole('button',{name:'モザイクを適用',exact:true}).click();
+  await dialog.waitFor({state:'hidden'});
+  const first=await waitPhoto(p=>p.mosaicEdit?.steps.length===1,'first rectangle');
+  assert.equal(first.mosaicEdit.baseSrc,storedOriginal);
+  assert.equal(first.mosaicEdit.steps[0].mode,'rectangle');
+  assert.notEqual(first.src,storedOriginal);
+  await page.getByRole('button',{name:'▦ 全体にモザイク'}).click();
+  await styles.nth(5).click();
+  await dialog.getByRole('button',{name:'モザイクを適用',exact:true}).click();
+  await dialog.waitFor({state:'hidden'});
+  const second=await waitPhoto(p=>p.mosaicEdit?.steps.length===2,'second mosaic');
+  assert.equal(second.mosaicEdit.steps[1].mode,'all');
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.locator('.bottom-tools .tab').filter({hasText:'モザイク'}).click();
+  const applied=page.getByRole('group',{name:'適用済みモザイク'});
+  await applied.getByRole('button',{name:'再編集',exact:true}).click();
+  await dialog.waitFor();
+  await image.waitFor();
+  assert.equal(await styles.nth(5).getAttribute('aria-pressed'),'true');
+  await styles.nth(0).click();
+  await dialog.getByRole('button',{name:'モザイクを適用',exact:true}).click();
+  await dialog.waitFor({state:'hidden'});
+  const changed=await waitPhoto(p=>p.mosaicEdit?.steps.length===2&&p.mosaicEdit.steps[1].effect==='pixel','re-edited last step');
+  assert.deepEqual(changed.mosaicEdit.steps[0],first.mosaicEdit.steps[0]);
+  assert.notEqual(changed.src,second.src);
+  await applied.getByRole('button',{name:'モザイクを戻す',exact:true}).click();
+  const undone=await waitPhoto(p=>p.mosaicEdit?.steps.length===1,'mosaic-only undo');
+  assert.equal(undone.src,first.src,'Replayed rectangle must match the original applied bitmap');
+  await applied.getByRole('button',{name:'全解除',exact:true}).click();
+  const cleared=await waitPhoto(p=>!p.mosaicEdit&&p.src===storedOriginal,'clear all');
+  for(const key of ['id','x','y','width','height','rotation','scaleX','scaleY','filter','drawings','beauty','makeupStyle']){
+    assert.deepEqual(cleared[key],first[key],'Mosaic-only editing must preserve '+key);
+  }
+  await page.locator('.bar [aria-label="戻す"]').click();
+  await waitPhoto(p=>p.mosaicEdit?.steps.length===1&&p.src===first.src,'global undo after clear all');
+  await applied.getByRole('button',{name:'全解除',exact:true}).click();
+  await waitPhoto(p=>!p.mosaicEdit&&p.src===storedOriginal,'final clear');
+  console.log('Mosaic edit history, draft clear/undo, persisted re-edit and selective removal: PASS');
+
   // English labels for the Home and mosaic styles.
   await page.locator('.lang-switch').click();
   await page.locator('.bar button.tab').filter({ hasText: 'Home' }).waitFor();
