@@ -103,6 +103,7 @@ try {
     await page.locator('.beauty-compare-bar').getByRole('button', {
       name: ['リップ','チーク','血色'].includes(label) ? 'メイク' : '顔補正', exact:true
     }).click();
+    await page.getByRole('group', { name: '調整項目' }).getByRole('button', { name: label, exact: true }).click();
     await page.getByRole('slider', { name: label, exact: true }).focus();
     await page.keyboard.press('Home');
   }
@@ -131,7 +132,8 @@ try {
   assert.equal(await menu.getByRole('button', { name: 'ナチュラル' }).getAttribute('aria-pressed'), 'true');
 
   await page.locator('.beauty-compare-bar').getByRole('button', {name:'顔補正',exact:true}).click();
-  await page.getByRole('slider', { name: '美肌' }).focus();
+  await page.getByRole('group', { name: '調整項目' }).getByRole('button', { name: '美肌', exact: true }).click();
+  await page.getByRole('slider', { name: '美肌', exact: true }).focus();
   await page.keyboard.press('End');
   await waitWork((s) => image(s)?.beauty?.smooth === 100, 'manual fine tuning');
   await page.locator('.beauty-compare-bar').getByRole('button', {name:'メイク',exact:true}).click();

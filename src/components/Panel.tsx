@@ -2793,7 +2793,29 @@ export function Panel() {
   const [height, setHeight] = useState<'min' | 'normal' | 'max'>('normal');
   const [toolMenu, setToolMenu] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ y: number; id: number; height: typeof height } | null>(null);
+  const panelRef = useRef<HTMLElement>(null);
+  const drag = useRef<{ y: number; id: number; height: typeof height; initial: number; min: number; max: number; next: number; mobile: boolean } | null>(null);
+  const resizeFrame = useRef<number | null>(null);
+  const finishFrame = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (resizeFrame.current !== null) cancelAnimationFrame(resizeFrame.current);
+    if (finishFrame.current !== null) cancelAnimationFrame(finishFrame.current);
+  }, []);
+  const finishResize = () => {
+    if (resizeFrame.current !== null) cancelAnimationFrame(resizeFrame.current);
+    resizeFrame.current = null;
+    const panel = panelRef.current;
+    if (panel) {
+      panel.style.removeProperty('--panel-live-height');
+      panel.removeAttribute('data-panel-dragging');
+    }
+    if (finishFrame.current !== null) cancelAnimationFrame(finishFrame.current);
+    // The observer resumes after React has committed the final snap height.
+    finishFrame.current = requestAnimationFrame(() => {
+      finishFrame.current = null;
+      window.dispatchEvent(new Event('jomon-pix:panel-resize-end'));
+    });
+  };
   const previousTab = useRef(tab);
   useEffect(() => {
     if (previousTab.current !== tab) {
@@ -2836,12 +2858,41 @@ export function Panel() {
   const levels = ['min', 'normal', 'max'] as const;
   const moreActive = extraTools.some((item) => item.id === tab);
   return (
-    <section className={'panel editor-panel panel-' + height}>
+    <section ref={panelRef} className={'panel editor-panel panel-' + height + (tab === 'beauty' && !toolMenu ? ' panel-beauty' : '')}>
       <button type="button" className="panel-grip" aria-label="操作パネルの高さを変更"
+        aria-expanded={height !== 'min'}
         onPointerDown={(event) => {
-          if (event.pointerType === 'mouse' && event.button !== 0) return;
-          drag.current = { y: event.clientY, id: event.pointerId, height };
+          if (!event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0) || drag.current) return;
+          const panel = panelRef.current;
+          if (!panel) return;
+          if (finishFrame.current !== null) {
+            cancelAnimationFrame(finishFrame.current);
+            finishFrame.current = null;
+          }
+          const initial = panel.getBoundingClientRect().height;
+          const min = event.currentTarget.getBoundingClientRect().height +
+            (panel.querySelector('.bottom-tools')?.getBoundingClientRect().height ?? 60);
+          const app = panel.closest('.app');
+          const viewport = app?.getBoundingClientRect().height ?? window.innerHeight;
+          const max = Math.max(initial, min, Math.min(470, viewport * (app?.classList.contains('keyboard-open') ? .45 : viewport <= 480 ? .43 : .48)));
+          const mobile = window.matchMedia('(max-width: 899px)').matches;
+          drag.current = { y: event.clientY, id: event.pointerId, height, initial, min, max, next: initial, mobile };
+          if (mobile) {
+            panel.style.setProperty('--panel-live-height', initial + 'px');
+            panel.setAttribute('data-panel-dragging', '');
+          }
           event.currentTarget.setPointerCapture(event.pointerId);
+        }}
+        onPointerMove={(event) => {
+          const start = drag.current;
+          if (!start || start.id !== event.pointerId || !start.mobile) return;
+          start.next = Math.max(start.min, Math.min(start.max, start.initial + start.y - event.clientY));
+          if (resizeFrame.current !== null) return;
+          resizeFrame.current = requestAnimationFrame(() => {
+            resizeFrame.current = null;
+            const active = drag.current;
+            if (active) panelRef.current?.style.setProperty('--panel-live-height', active.next + 'px');
+          });
         }}
         onPointerUp={(event) => {
           const start = drag.current;
@@ -2850,14 +2901,29 @@ export function Panel() {
           const dy = event.clientY - start.y;
           const index = levels.indexOf(start.height);
           if (Math.abs(dy) >= 24) {
-            setHeight(levels[Math.max(0, Math.min(2, index + (dy < 0 ? 1 : -1)))]);
+            // Snap one level for a short swipe; a full-height swipe may skip a level.
+            const distance = Math.abs(dy);
+            const steps = distance >= Math.max(140, (start.max - start.min) * .8) ? 2 : 1;
+            setHeight(levels[Math.max(0, Math.min(2, index + (dy < 0 ? steps : -steps)))]);
           } else setHeight(start.height === 'min' ? 'normal' : start.height === 'max' ? 'normal' : 'min');
+          finishResize();
         }}
-        onPointerCancel={() => { drag.current = null; }}
+        onPointerCancel={(event) => {
+          if (drag.current?.id !== event.pointerId) return;
+          drag.current = null;
+          finishResize();
+        }}
+        onLostPointerCapture={(event) => {
+          if (drag.current?.id !== event.pointerId) return;
+          drag.current = null;
+          finishResize();
+        }}
+        onClick={(event) => {
+          // Keyboard/assistive-technology activation has no pointer sequence.
+          if (event.detail === 0 && !drag.current) setHeight((old) => old === 'min' ? 'normal' : old === 'max' ? 'normal' : 'min');
+        }}
         onKeyDown={(event) => {
-          if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault(); setHeight((old) => old === 'min' ? 'normal' : 'min');
-          } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+          if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
             event.preventDefault();
             setHeight((old) => levels[Math.max(0, Math.min(2, levels.indexOf(old) + (event.key === 'ArrowUp' ? 1 : -1)))]);
           }

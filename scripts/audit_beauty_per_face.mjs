@@ -68,13 +68,15 @@ try {
   assert.equal(await face2.count(), 1);
 
   // Everyone's baseline setting persists; individual adjustment only adds an override.
-  await page.getByRole('slider', { name: '美肌' }).focus();
+  await page.getByRole('group', { name: '調整項目' }).getByRole('button', { name: '美肌', exact: true }).click();
+  await page.getByRole('slider', { name: '美肌', exact: true }).focus();
   await page.keyboard.press('End');
   const before = await waitState((state) =>
     state.elements.some((el) => el.type === 'image' && el.beauty?.smooth === 100), 'everyone 100');
   const imageId = before.elements.find((el) => el.type === 'image').id;
   await face2.click();
-  await page.getByRole('slider', { name: '明るさ' }).focus();
+  await page.getByRole('group', { name: '調整項目' }).getByRole('button', { name: '明るさ', exact: true }).click();
+  await page.getByRole('slider', { name: '明るさ', exact: true }).focus();
   await page.keyboard.press('End');
   const individual = await waitState((state) => state.elements.some((el) =>
     el.id === imageId && el.beautyFaceOverrides?.['1']?.bright === 100), 'person 2 bright');

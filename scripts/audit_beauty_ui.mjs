@@ -57,6 +57,13 @@ try {
   await page.locator('.bottom-tools button').filter({hasText:'加工'}).click();
   await page.locator('.extra-tool-grid button').filter({hasText:'ビューティー'}).click();
   await page.getByRole('slider', { name: '美肌' }).waitFor();
+  await page.getByRole('status').filter({hasText:'顔を1人認識しました'}).waitFor({timeout:60000});
+  assert.equal(await page.getByRole('group',{name:'ビューティーの加工対象'}).count(),0,'Single face does not need a face picker');
+  assert.equal(await page.getByRole('slider').count(),1,'Beauty uses exactly one visible adjustment slider');
+  assert.equal(await page.locator('.editor-panel.panel-normal').count(),1,'No panel expansion required to edit');
+  const sliderBox=await page.getByRole('slider',{name:'美肌'}).boundingBox();
+  const contentBox=await page.locator('.panel-content').boundingBox();
+  assert(sliderBox&&contentBox&&sliderBox.y>=contentBox.y-1&&sliderBox.y+sliderBox.height<=contentBox.y+contentBox.height+1,'Default face slider fits without scrolling or expanding');
   report.checks.push('Beauty panel available with photo');
   await page.waitForTimeout(400);
   // Capture the actual Konva pixels before moving any slider, not merely
@@ -168,7 +175,9 @@ try {
   assert.equal(state.elements.find((e) => e.type === 'image').beauty.smooth, 100);
   report.checks.push('Settings persist without replacing source image');
 
-  await page.getByRole('slider', { name: '小顔' }).focus();
+  await page.getByRole('group', { name: '調整項目' }).getByRole('button', { name: '小顔', exact: true }).click();
+
+  await page.getByRole('slider', { name: '小顔', exact: true }).focus();
   await page.keyboard.press('End');
   await page.locator('[data-beauty-state="ready"]').waitFor({ timeout: 45000 });
   await page.waitForFunction(()=>window.__beautyFlicker?.active===false,{timeout:45000});
@@ -184,13 +193,16 @@ try {
   assert.equal(state2.elements.find((e) => e.type === 'image').beauty.slim, 100);
   report.checks.push('Jaw narrowing preview and persisted value');
 
-  await page.getByRole('slider', { name: '目の大きさ' }).focus();
+  await page.getByRole('group', { name: '調整項目' }).getByRole('button', { name: '目の大きさ', exact: true }).click();
+
+  await page.getByRole('slider', { name: '目の大きさ', exact: true }).focus();
   await page.keyboard.press('End');
   await page.locator('[data-beauty-state="ready"]').waitFor({ timeout: 45000 });
   report.checks.push('Eye enlargement preview');
 
   await page.locator('.beauty-compare-bar').getByRole('button', {name:'メイク',exact:true}).click();
-  await page.getByRole('slider', { name: 'リップ' }).focus();
+  await page.getByRole('group', { name: '調整項目' }).getByRole('button', { name: 'リップ', exact: true }).click();
+  await page.getByRole('slider', { name: 'リップ', exact: true }).focus();
   await page.keyboard.press('End');
   await page.locator('[data-beauty-state="ready"]').waitFor({ timeout: 45000 });
   report.checks.push('Makeup preview');
@@ -240,7 +252,8 @@ try {
   await page.waitForTimeout(350);
   await page.locator('.bottom-tools button').filter({hasText:'加工'}).click();
   await page.locator('.extra-tool-grid button').filter({hasText:'ビューティー'}).click();
-  await page.getByRole('slider', { name: '小顔' }).focus();
+  await page.getByRole('group', { name: '調整項目' }).getByRole('button', { name: '小顔', exact: true }).click();
+  await page.getByRole('slider', { name: '小顔', exact: true }).focus();
   await page.keyboard.press('End');
   await page.getByRole('status').filter({ hasText: '顔を2人認識しました' })
     .waitFor({ timeout: 60000 });
@@ -274,7 +287,8 @@ try {
   });
   await page.locator('.bottom-tools button').filter({hasText:'加工'}).click();
   await page.locator('.extra-tool-grid button').filter({hasText:'ビューティー'}).click();
-  await page.getByRole('slider', { name: '美肌' }).focus();
+  await page.getByRole('group', { name: '調整項目' }).getByRole('button', { name: '美肌', exact: true }).click();
+  await page.getByRole('slider', { name: '美肌', exact: true }).focus();
   await page.keyboard.press('End');
   await page.getByRole('status').filter({ hasText: '顔を2人認識しました' })
     .waitFor({ timeout: 60000 });

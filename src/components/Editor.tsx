@@ -681,6 +681,11 @@ export function Editor({ layersOpen, onCloseLayers }: {
 
       if (width <= 0 || height <= 0) return;
 
+      // During a vertical sheet drag, CSS clips and recenters the existing
+      // stage. Do not repeatedly resize the Konva drawing buffers.
+      // A real width/orientation change still runs the normal calculation.
+      if (Math.abs(width - viewportRef.current.width) < .5 &&
+          element.closest('.app')?.querySelector('[data-panel-dragging]')) return;
       const availableWidth = Math.max(
         1,
         width - 12,
@@ -720,8 +725,12 @@ export function Editor({ layersOpen, onCloseLayers }: {
 
     const observer = new ResizeObserver(resize);
     observer.observe(element);
+    window.addEventListener('jomon-pix:panel-resize-end', resize);
 
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('jomon-pix:panel-resize-end', resize);
+    };
   }, [canvasWidth, canvasHeight]);
 
   // キャンバス比率変更時は全体表示に戻す
