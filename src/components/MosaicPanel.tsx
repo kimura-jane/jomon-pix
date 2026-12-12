@@ -307,25 +307,26 @@ function MosaicDialog({
   // Show the actual selected-area effect before committing. Background-only
   // needs subject AI and therefore remains unchanged until Apply is pressed.
   useEffect(() => {
-    if (mode === 'background' && reedit && previousStep?.mode === 'background') {
-      setPreviewSrc(photo.src);
-      return;
-    }
-    if (!source || mode === 'background' ||
+    const cachedMask = mode === 'background' ? previousStep?.foregroundMask : undefined;
+    if (!source || (mode === 'background' && !cachedMask) ||
         (mode === 'rectangle' && !region) ||
         (mode === 'brush' && strokes.length === 0)) {
       setPreviewSrc(null);
       return;
     }
     let active = true;
-    setPreviewSrc(null);
+    setPreviewSrc(cachedMask ? photo.src : null);
     const timer = window.setTimeout(() => {
-      try {
-        const result = pixelate(source, mode, effect, tileSize, region, strokes, null, true);
-        if (active) setPreviewSrc(result);
-      } catch {
-        if (active) setPreviewSrc(null);
-      }
+      void (async () => {
+        try {
+          const mask = cachedMask ? await loadProcessedImage(cachedMask) : null;
+          if (!active) return;
+          const result = pixelate(source, mode, effect, tileSize, region, strokes, mask, true);
+          if (active) setPreviewSrc(result);
+        } catch {
+          if (active) setPreviewSrc(cachedMask ? photo.src : null);
+        }
+      })();
     }, 130);
     return () => { active = false; window.clearTimeout(timer); };
   }, [source, mode, effect, tileSize, region, strokes, reedit, previousStep, photo.src]);

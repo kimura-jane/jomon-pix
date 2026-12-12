@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { chromium, webkit } from 'playwright';
 
 const base = process.env.JOMON_TEST_URL ?? 'http://127.0.0.1:4173/jomon-pix/';
@@ -11,6 +12,8 @@ const browser = await engine.launch(kind === 'system-chrome'
 try {
   const page = await browser.newPage({ viewport: { width: 393, height: 852 } });
   const uncaught = [];
+  await page.addInitScript(() => Object.defineProperty(navigator,'canShare',{value:()=>false,configurable:true}));
+  page.on('dialog',d=>void d.accept());
   page.on('pageerror', (error) => uncaught.push(error.message));
 
   await page.goto(base, { waitUntil: 'domcontentloaded' });
@@ -184,6 +187,41 @@ try {
   await dialog.waitFor({state:'hidden'});
   const second=await waitPhoto(p=>p.mosaicEdit?.steps.length===2,'second mosaic');
   assert.equal(second.mosaicEdit.steps[1].mode,'all');
+  // Save the real flattened PNG: no editable source payload, and black
+  // coverage at the centre of the photo, not merely a UI-state assertion.
+  await page.getByRole('button',{name:'画像保存',exact:true}).click();
+  const saveDialog=page.getByRole('dialog',{name:'画像保存'});
+  const preview=saveDialog.locator('img[alt="完成画像"]');
+  await preview.waitFor();
+  const pngCheck=await preview.evaluate(async (img,photo)=>{
+    await img.decode();
+    const bytes=new Uint8Array(await (await fetch(img.src)).arrayBuffer());
+    const chunks=[];
+    const view=new DataView(bytes.buffer);
+    for(let offset=8;offset+12<=bytes.length;){
+      const size=view.getUint32(offset);
+      const name=String.fromCharCode(...bytes.slice(offset+4,offset+8));
+      chunks.push(name);offset+=size+12;
+      if(name==='IEND')break;
+    }
+    const canvas=document.createElement('canvas');canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;
+    const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0);
+    // The app's default new project is a 900 x 1600 canvas.
+    const x=Math.round((photo.x+photo.width*photo.scaleX/2)*canvas.width/900);
+    const y=Math.round((photo.y+photo.height*photo.scaleY/2)*canvas.height/1600);
+    return {chunks,pixel:Array.from(ctx.getImageData(x,y,1,1).data)};
+  },second);
+  assert.deepEqual(pngCheck.pixel,[0,0,0,255],'Exported PNG must contain the blacked-out photo');
+  assert(!pngCheck.chunks.some(name=>['tEXt','zTXt','iTXt','eXIf'].includes(name)),'PNG must not carry editable photo metadata');
+  await saveDialog.getByRole('button',{name:'閉じる',exact:true}).click();
+  await page.getByRole('button',{name:'作品のバックアップと復元'}).click();
+  const pending=page.waitForEvent('download',{timeout:30000});
+  await page.getByRole('button',{name:'作品をバックアップ',exact:true}).click();
+  const download=await pending;
+  const backup=JSON.parse(fs.readFileSync(await download.path(),'utf8'));
+  assert.deepEqual(backup.artwork.elements.find(e=>e.type==='image').mosaicEdit,second.mosaicEdit,'JSON preserves editable mosaic');
+  await page.locator('input[accept=".json,application/json"]').setInputFiles({name:'mosaic.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(backup))});
+  await page.waitForFunction(()=>!document.querySelector('input[accept=".json,application/json"]'));
   await page.reload({waitUntil:'domcontentloaded'});
   await page.locator('.bottom-tools .tab').filter({hasText:'モザイク'}).click();
   const applied=page.getByRole('group',{name:'適用済みモザイク'});
