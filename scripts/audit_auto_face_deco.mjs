@@ -296,7 +296,7 @@ try {
   report.checks.push('AI detects the initial head position; each hairstyle is movable and manually resized');
   report.checks.push('Original hair stays untouched; no hair-removal AI or backdrop repair');
   await page.screenshot({ path: `${output}/face-deco-${name}-hair-sticker.png`, fullPage: true });
-  await page.getByRole('button', { name: '🗑 削除', exact: true }).click();
+  await page.getByRole('button', { name: '削除', exact: true }).click();
   const cleared = await waitForState((saved) =>
     !stickers(saved).some((item) =>
       item.parentImageId === hairPhoto.id && item.label?.startsWith('髪型:')),

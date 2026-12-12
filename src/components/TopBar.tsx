@@ -9,6 +9,7 @@ import { SaveModal } from './SaveModal';
 import { AppIconPicker } from './AppIconPicker';
 import { isNativeApp, shareNativeFile } from '../lib/nativeFileShare';
 import type { CanvasEl } from '../types';
+import { isMosaicEdit } from '../lib/mosaicEdit';
 import { SCENE_IDS, SOCIAL_IDS, type SceneId, type SocialId } from '../lib/scenePresets';
 
 type Artwork = {
@@ -228,6 +229,7 @@ function isCanvasElement(value: unknown): value is CanvasEl {
     case 'image':
       return (
         isImageSource(value.src) &&
+        (value.mosaicEdit === undefined || isMosaicEdit(value.mosaicEdit)) &&
         isFiniteNumber(value.width) && value.width > 0 &&
         isFiniteNumber(value.height) && value.height > 0 &&
         ['none', 'vivid', 'mono', 'sepia', 'soft', 'cool'].includes(
@@ -536,7 +538,7 @@ export function TopBar({ layersOpen, layersAvailable, onToggleLayers, onCloseLay
 
   return (
     <header className="top">
-      {exportError && createPortal(<div className="ui-notice"><div role="alert">{exportError}</div><button type="button" aria-label={uiLanguage === 'en' ? 'Close' : '閉じる'} onClick={() => setExportError(null)}>×</button></div>, document.body)}
+      {exportError && createPortal(<div className="ui-notice"><div role="alert">{exportError}</div><button type="button" aria-label={uiLanguage === 'en' ? 'Close' : '閉じる'} onClick={() => setExportError(null)}><UiIcon name="close" /></button></div>, document.body)}
       <div className="brand">
         <span className="logo">JOMON PIX</span>
 
@@ -574,11 +576,7 @@ export function TopBar({ layersOpen, layersAvailable, onToggleLayers, onCloseLay
           title={layersOpen ? 'レイヤー一覧を閉じる' : 'レイヤー一覧を開く'}
           aria-expanded={layersOpen} aria-controls={layersOpen ? 'floating-layer-list' : undefined}
           disabled={!layersAvailable} onClick={onToggleLayers}>
-          <svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none"
-            stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-            <path d="m12 3 9 5-9 5-9-5 9-5Z" />
-            <path d="m3 12 9 5 9-5M3 16l9 5 9-5" />
-          </svg>
+          <UiIcon name="layers" size={23} />
         </button>
 
         <div className="bar-spacer" />
@@ -612,14 +610,14 @@ export function TopBar({ layersOpen, layersAvailable, onToggleLayers, onCloseLay
           ) : (
             <div style={{ marginTop: 6, fontSize: 11 }}>
               このまま画面を閉じると、変更内容が失われる可能性があります。
-              上の「画像保存」からPNG画像を書き出すか、📁から作品をバックアップしてください。
+              「画像保存」または「ファイル保存」で作品を保存してください。
               PNGは再編集用のバックアップではありません。
             </div>
           )}
         </div>
       )}
 
-      {blob && <SaveModal blob={blob} onClose={() => setBlob(null)} />}
+      {blob && createPortal(<SaveModal blob={blob} onClose={() => setBlob(null)} />, document.body)}
 
       {iconPickerOpen && createPortal(
         <AppIconPicker onClose={() => setIconPickerOpen(false)} language={uiLanguage} />,
@@ -670,7 +668,7 @@ export function TopBar({ layersOpen, layersAvailable, onToggleLayers, onCloseLay
               }}
             />
 
-            <p className="hint">※復元すると今の作品が置き換わります。バックアップには写真も含まれます。</p>
+            <p className="hint">※復元すると今の作品が置き換わります。バックアップには加工前の写真も含まれます。</p>
 
             <button type="button" className="btn big ghost" disabled={workBusy}
               onClick={() => setWorkOpen(false)}>

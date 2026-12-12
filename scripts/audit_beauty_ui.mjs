@@ -50,13 +50,20 @@ const waitWork = async (predicate, label) => {
 };
 
 try {
-  await page.goto('http://127.0.0.1:4173/jomon-pix/', { waitUntil: 'networkidle' });
+  await page.goto('http://127.0.0.1:4173/jomon-pix/', { waitUntil: 'domcontentloaded' });
   await page.locator('input[type="file"][accept="image/*"]').first()
     .setInputFiles('/tmp/beauty-portrait.jpg');
   await page.waitForTimeout(450);
   await page.locator('.bottom-tools button').filter({hasText:'加工'}).click();
   await page.locator('.extra-tool-grid button').filter({hasText:'ビューティー'}).click();
   await page.getByRole('slider', { name: '美肌' }).waitFor();
+  await page.getByRole('status').filter({hasText:'顔を1人認識しました'}).waitFor({timeout:60000});
+  assert.equal(await page.getByRole('group',{name:'ビューティーの加工対象'}).count(),0,'Single face does not need a face picker');
+  assert.equal(await page.getByRole('slider').count(),1,'Beauty uses exactly one visible adjustment slider');
+  assert.equal(await page.locator('.editor-panel.panel-normal').count(),1,'No panel expansion required to edit');
+  const sliderBox=await page.getByRole('slider',{name:'美肌'}).boundingBox();
+  const contentBox=await page.locator('.panel-content').boundingBox();
+  assert(sliderBox&&contentBox&&sliderBox.y>=contentBox.y-1&&sliderBox.y+sliderBox.height<=contentBox.y+contentBox.height+1,'Default face slider fits without scrolling or expanding');
   report.checks.push('Beauty panel available with photo');
   await page.waitForTimeout(400);
   // Capture the actual Konva pixels before moving any slider, not merely
@@ -132,6 +139,34 @@ try {
     'Releasing comparison did not restore the processed image');
   report.checks.push('Press-and-hold before/after comparison toggles original pixels');
   report.compareDelta = { beforePixels, afterPixels };
+  // Measure real displayed canvas during the debounce and processing window.
+  // The old preview implementation reverted to the unedited source here.
+  fs.mkdirSync('docs/audit/beauty-visuals',{recursive:true});
+  await page.screenshot({path:'docs/audit/beauty-visuals/before-adjustment.png'});
+  await page.evaluate(() => {
+    const stats={frames:0,reverted:0,minChanged:Infinity,start:performance.now(),firstProcessing:null,readyMs:null,active:true};
+    window.__beautyFlicker=stats;
+    const observe=()=>{
+      if(!stats.active)return;
+      const node=document.querySelector('[data-beauty-state]');
+      if(node?.getAttribute('data-beauty-state')==='processing'){
+        if(stats.firstProcessing===null)stats.firstProcessing=performance.now();
+        const c=document.querySelector('.konvajs-content canvas'),prev=window.__beautyBaseline;
+        if(c instanceof HTMLCanvasElement&&c.width===prev.width&&c.height===prev.height){
+          const data=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+          let changed=0;
+          for(let i=0;i<data.length;i+=4){
+            if(Math.abs(data[i]-prev.pixels[i])+Math.abs(data[i+1]-prev.pixels[i+1])+Math.abs(data[i+2]-prev.pixels[i+2])>24)changed++;
+          }
+          stats.frames++;stats.minChanged=Math.min(stats.minChanged,changed);
+          if(changed<prev.width*prev.height*.001)stats.reverted++;
+        }
+      }else if(stats.firstProcessing!==null&&node?.getAttribute('data-beauty-state')==='ready'){
+        stats.readyMs=performance.now()-stats.firstProcessing;stats.active=false;return;
+      }
+      requestAnimationFrame(observe);
+    };requestAnimationFrame(observe);
+  });
 
   const state = await waitWork(
     (work) => work.elements.some((el) => el.type === 'image' && el.beauty?.smooth === 100),
@@ -140,9 +175,17 @@ try {
   assert.equal(state.elements.find((e) => e.type === 'image').beauty.smooth, 100);
   report.checks.push('Settings persist without replacing source image');
 
-  await page.getByRole('slider', { name: '小顔' }).focus();
+  await page.getByRole('group', { name: '調整項目' }).getByRole('button', { name: '小顔', exact: true }).click();
+
+  await page.getByRole('slider', { name: '小顔', exact: true }).focus();
   await page.keyboard.press('End');
   await page.locator('[data-beauty-state="ready"]').waitFor({ timeout: 45000 });
+  await page.waitForFunction(()=>window.__beautyFlicker?.active===false,{timeout:45000});
+  report.previewContinuity=await page.evaluate(()=>window.__beautyFlicker);
+  assert(report.previewContinuity.frames>0,'No pending frames measured');
+  assert.equal(report.previewContinuity.reverted,0,'Preview returned to the original during adjustment');
+  assert(report.previewContinuity.minChanged>visualDelta.changedPixels*.5,'Previous edit was not preserved during recalculation');
+  await page.screenshot({path:'docs/audit/beauty-visuals/after-adjustment.png'});
   const state2 = await waitWork(
     (work) => work.elements.some((el) => el.type === 'image' && el.beauty?.slim === 100),
     'beauty slim saved in IndexedDB',
@@ -150,19 +193,22 @@ try {
   assert.equal(state2.elements.find((e) => e.type === 'image').beauty.slim, 100);
   report.checks.push('Jaw narrowing preview and persisted value');
 
-  await page.getByRole('slider', { name: '目の大きさ' }).focus();
+  await page.getByRole('group', { name: '調整項目' }).getByRole('button', { name: '目の大きさ', exact: true }).click();
+
+  await page.getByRole('slider', { name: '目の大きさ', exact: true }).focus();
   await page.keyboard.press('End');
   await page.locator('[data-beauty-state="ready"]').waitFor({ timeout: 45000 });
   report.checks.push('Eye enlargement preview');
 
   await page.locator('.beauty-compare-bar').getByRole('button', {name:'メイク',exact:true}).click();
-  await page.getByRole('slider', { name: 'リップ' }).focus();
+  await page.getByRole('group', { name: '調整項目' }).getByRole('button', { name: 'リップ', exact: true }).click();
+  await page.getByRole('slider', { name: 'リップ', exact: true }).focus();
   await page.keyboard.press('End');
   await page.locator('[data-beauty-state="ready"]').waitFor({ timeout: 45000 });
   report.checks.push('Makeup preview');
 
   await page.getByRole('button', { name: '画像保存', exact: true }).click();
-  await page.getByRole('heading', { name: 'できあがり！' })
+  await page.getByRole('heading', { name: '画像保存' })
     .waitFor({ timeout: 40000 });
   await page.waitForFunction(() => {
     const image = document.querySelector('img[alt="完成画像"]');
@@ -206,7 +252,8 @@ try {
   await page.waitForTimeout(350);
   await page.locator('.bottom-tools button').filter({hasText:'加工'}).click();
   await page.locator('.extra-tool-grid button').filter({hasText:'ビューティー'}).click();
-  await page.getByRole('slider', { name: '小顔' }).focus();
+  await page.getByRole('group', { name: '調整項目' }).getByRole('button', { name: '小顔', exact: true }).click();
+  await page.getByRole('slider', { name: '小顔', exact: true }).focus();
   await page.keyboard.press('End');
   await page.getByRole('status').filter({ hasText: '顔を2人認識しました' })
     .waitFor({ timeout: 60000 });
@@ -240,7 +287,8 @@ try {
   });
   await page.locator('.bottom-tools button').filter({hasText:'加工'}).click();
   await page.locator('.extra-tool-grid button').filter({hasText:'ビューティー'}).click();
-  await page.getByRole('slider', { name: '美肌' }).focus();
+  await page.getByRole('group', { name: '調整項目' }).getByRole('button', { name: '美肌', exact: true }).click();
+  await page.getByRole('slider', { name: '美肌', exact: true }).focus();
   await page.keyboard.press('End');
   await page.getByRole('status').filter({ hasText: '顔を2人認識しました' })
     .waitFor({ timeout: 60000 });

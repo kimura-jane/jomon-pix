@@ -103,7 +103,8 @@ export function useBeautyPreview(
   if (ready?.source === source && ready.signature === signature) {
     return { image: ready.image, signature };
   }
-  // Preserve the original until all face effects have been computed;
-  // the PNG export gate rejects this 'pending' marker.
-  return { image: original, signature: 'pending' };
+  // Keep the last completed bitmap only for the SAME photo while a new
+  // adjustment is computed. Comparison/reset still show the original.
+  // The pending signature prevents export of a stale preview.
+  return { image: original && ready?.source === source ? ready.image : original, signature: 'pending' };
 }

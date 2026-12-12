@@ -741,7 +741,7 @@ function TextTab({
                 disabled={!!el.locked}
                 onClick={() => remove(el.id)}
               >
-                🗑 文字を削除
+                <UiIcon name="trash" size={16} /> <span>文字を削除</span>
               </button>
             </>
           )}
@@ -1363,7 +1363,7 @@ function StampTab({
                     </span>
                   )}
                   <span style={{ fontSize: 10 }}>
-                    {selected ? '✓ ' : ''}{index + 1}{sticker.locked || sticker.transformLocked ? ' 🔒' : ''}
+                    {selected ? '✓ ' : ''}{index + 1}{(sticker.locked || sticker.transformLocked) && <UiIcon name="lock" size={12} />}
                   </span>
                 </button>
               );
@@ -1414,7 +1414,7 @@ function StampTab({
                   transformLocked: !selectedSticker.transformLocked,
                 })}
                 style={{ padding: '6px 9px', fontSize: 12 }}>
-                {selectedSticker.transformLocked ? '🔒 固定中' : '🔓 固定'}
+                <UiIcon name={selectedSticker.transformLocked ? "lock" : "unlock"} size={14} /> <span>{selectedSticker.transformLocked ? "固定中" : "固定"}</span>
               </button>
               <button
                 type="button"
@@ -1605,7 +1605,7 @@ function StampTab({
                 )
               }
             >
-              🗑 削除
+              <UiIcon name="trash" size={16} /> <span>削除</span>
             </button>
           </div>
 
@@ -2011,7 +2011,7 @@ function EditTab({
                 transformLocked: !el.transformLocked,
               })}
             >
-              {el?.transformLocked ? '🔒 位置・サイズ固定中' : '🔓 位置・サイズ固定'}
+              <UiIcon name={el?.transformLocked ? "lock" : "unlock"} size={14} /> <span>{el?.transformLocked ? "位置・サイズ固定中" : "位置・サイズ固定"}</span>
             </button>
             <button
               className="chip"
@@ -2106,9 +2106,7 @@ function EditTab({
                 })
               }
             >
-              {el?.locked
-                ? '🔓 ロック解除'
-                : '🔒 ロック'}
+              <UiIcon name={el?.locked ? "unlock" : "lock"} size={14} /> <span>{el?.locked ? "ロック解除" : "ロック"}</span>
             </button>
 
             <button
@@ -2119,7 +2117,7 @@ function EditTab({
                 s.remove(el.id)
               }
             >
-              🗑 削除
+              <UiIcon name="trash" size={16} /> <span>削除</span>
             </button>
           </div>
 
@@ -2187,7 +2185,7 @@ function EditTab({
           </>
         ) : (
           <p className="hint-s">
-            写真を選ぶと使えるよ
+            写真を選択
           </p>
         ))}
 
@@ -2214,7 +2212,7 @@ function EditTab({
           </div>
         ) : (
           <p className="hint-s">
-            写真を選ぶと使えるよ
+            写真を選択
           </p>
         ))}
 
@@ -2417,7 +2415,7 @@ function BorderFrameTab() {
                 <img src={item.src} alt={getPhotoLabel(s.elements, item.id)}
                   style={{ width: '100%', height: 54, objectFit: 'cover', borderRadius: 7 }} />
                 <span style={{ fontSize: 11 }}>
-                  {getPhotoLabel(s.elements, item.id)}{item.locked ? ' 🔒' : ''}
+                  {getPhotoLabel(s.elements, item.id)}{item.locked && <UiIcon name="lock" size={12} />}
                 </span>
               </button>
             ))}
@@ -2666,7 +2664,7 @@ function LayerTab() {
   if (!elements.length) {
     return (
       <p className="hint-s">
-        まだ何もないよ
+        レイヤーなし
       </p>
     );
   }
@@ -2709,9 +2707,9 @@ function LayerTab() {
                 (el.type === 'sticker'
                   ? el.emoji
                   : el.type === 'text'
-                    ? '🔤'
+                    ? <UiIcon name="type" />
                     : el.type === 'line'
-                      ? '✏️'
+                      ? <UiIcon name="pencil" />
                       : '')}
             </div>
 
@@ -2745,7 +2743,7 @@ function LayerTab() {
                 });
               }}
             >
-              {el.hidden ? '🙈' : '👁'}
+              <UiIcon name={el.hidden ? "eyeOff" : "eye"} size={18} />
             </button>
 
             {el.type !== 'line' && (
@@ -2759,7 +2757,7 @@ function LayerTab() {
                   update(el.id, { transformLocked: !el.transformLocked });
                 }}
               >
-                {el.transformLocked ? '🔒' : '🔓'}
+                <UiIcon name={el.transformLocked ? "lock" : "unlock"} size={18} />
               </button>
             )}
             <button type="button"
@@ -2770,7 +2768,7 @@ function LayerTab() {
                 update(el.id, { locked: !el.locked });
               }}
             >
-              {el.locked ? '編集🔒' : '編集'}
+              <span>編集</span>{el.locked && <UiIcon name="lock" size={14} />}
             </button>
           </div>
         );
@@ -2795,7 +2793,29 @@ export function Panel() {
   const [height, setHeight] = useState<'min' | 'normal' | 'max'>('normal');
   const [toolMenu, setToolMenu] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ y: number; id: number; height: typeof height } | null>(null);
+  const panelRef = useRef<HTMLElement>(null);
+  const drag = useRef<{ y: number; id: number; height: typeof height; initial: number; min: number; max: number; next: number; mobile: boolean } | null>(null);
+  const resizeFrame = useRef<number | null>(null);
+  const finishFrame = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (resizeFrame.current !== null) cancelAnimationFrame(resizeFrame.current);
+    if (finishFrame.current !== null) cancelAnimationFrame(finishFrame.current);
+  }, []);
+  const finishResize = () => {
+    if (resizeFrame.current !== null) cancelAnimationFrame(resizeFrame.current);
+    resizeFrame.current = null;
+    const panel = panelRef.current;
+    if (panel) {
+      panel.style.removeProperty('--panel-live-height');
+      panel.removeAttribute('data-panel-dragging');
+    }
+    if (finishFrame.current !== null) cancelAnimationFrame(finishFrame.current);
+    // The observer resumes after React has committed the final snap height.
+    finishFrame.current = requestAnimationFrame(() => {
+      finishFrame.current = null;
+      window.dispatchEvent(new Event('jomon-pix:panel-resize-end'));
+    });
+  };
   const previousTab = useRef(tab);
   useEffect(() => {
     if (previousTab.current !== tab) {
@@ -2838,12 +2858,41 @@ export function Panel() {
   const levels = ['min', 'normal', 'max'] as const;
   const moreActive = extraTools.some((item) => item.id === tab);
   return (
-    <section className={'panel editor-panel panel-' + height}>
+    <section ref={panelRef} className={'panel editor-panel panel-' + height + (tab === 'beauty' && !toolMenu ? ' panel-beauty' : '')}>
       <button type="button" className="panel-grip" aria-label="操作パネルの高さを変更"
+        aria-expanded={height !== 'min'}
         onPointerDown={(event) => {
-          if (event.pointerType === 'mouse' && event.button !== 0) return;
-          drag.current = { y: event.clientY, id: event.pointerId, height };
+          if (!event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0) || drag.current) return;
+          const panel = panelRef.current;
+          if (!panel) return;
+          if (finishFrame.current !== null) {
+            cancelAnimationFrame(finishFrame.current);
+            finishFrame.current = null;
+          }
+          const initial = panel.getBoundingClientRect().height;
+          const min = event.currentTarget.getBoundingClientRect().height +
+            (panel.querySelector('.bottom-tools')?.getBoundingClientRect().height ?? 60);
+          const app = panel.closest('.app');
+          const viewport = app?.getBoundingClientRect().height ?? window.innerHeight;
+          const max = Math.max(initial, min, Math.min(470, viewport * (app?.classList.contains('keyboard-open') ? .45 : viewport <= 480 ? .43 : .48)));
+          const mobile = window.matchMedia('(max-width: 899px)').matches;
+          drag.current = { y: event.clientY, id: event.pointerId, height, initial, min, max, next: initial, mobile };
+          if (mobile) {
+            panel.style.setProperty('--panel-live-height', initial + 'px');
+            panel.setAttribute('data-panel-dragging', '');
+          }
           event.currentTarget.setPointerCapture(event.pointerId);
+        }}
+        onPointerMove={(event) => {
+          const start = drag.current;
+          if (!start || start.id !== event.pointerId || !start.mobile) return;
+          start.next = Math.max(start.min, Math.min(start.max, start.initial + start.y - event.clientY));
+          if (resizeFrame.current !== null) return;
+          resizeFrame.current = requestAnimationFrame(() => {
+            resizeFrame.current = null;
+            const active = drag.current;
+            if (active) panelRef.current?.style.setProperty('--panel-live-height', active.next + 'px');
+          });
         }}
         onPointerUp={(event) => {
           const start = drag.current;
@@ -2852,14 +2901,29 @@ export function Panel() {
           const dy = event.clientY - start.y;
           const index = levels.indexOf(start.height);
           if (Math.abs(dy) >= 24) {
-            setHeight(levels[Math.max(0, Math.min(2, index + (dy < 0 ? 1 : -1)))]);
+            // Snap one level for a short swipe; a full-height swipe may skip a level.
+            const distance = Math.abs(dy);
+            const steps = distance >= Math.max(140, (start.max - start.min) * .8) ? 2 : 1;
+            setHeight(levels[Math.max(0, Math.min(2, index + (dy < 0 ? steps : -steps)))]);
           } else setHeight(start.height === 'min' ? 'normal' : start.height === 'max' ? 'normal' : 'min');
+          finishResize();
         }}
-        onPointerCancel={() => { drag.current = null; }}
+        onPointerCancel={(event) => {
+          if (drag.current?.id !== event.pointerId) return;
+          drag.current = null;
+          finishResize();
+        }}
+        onLostPointerCapture={(event) => {
+          if (drag.current?.id !== event.pointerId) return;
+          drag.current = null;
+          finishResize();
+        }}
+        onClick={(event) => {
+          // Keyboard/assistive-technology activation has no pointer sequence.
+          if (event.detail === 0 && !drag.current) setHeight((old) => old === 'min' ? 'normal' : old === 'max' ? 'normal' : 'min');
+        }}
         onKeyDown={(event) => {
-          if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault(); setHeight((old) => old === 'min' ? 'normal' : 'min');
-          } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+          if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
             event.preventDefault();
             setHeight((old) => levels[Math.max(0, Math.min(2, levels.indexOf(old) + (event.key === 'ArrowUp' ? 1 : -1)))]);
           }

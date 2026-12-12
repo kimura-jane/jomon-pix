@@ -55,7 +55,7 @@ try {
   assert.equal(persisted?.sceneBackground, 'dreamy');
   assert.equal(persisted?.socialTemplate, 'social');
   await page.getByRole('button', { name: '保存', exact: true }).click();
-  await page.getByRole('heading', { name: 'できあがり！' })
+  await page.getByRole('heading', { name: '画像保存' })
     .waitFor({ timeout: 20000 });
   await page.locator('img[alt="完成画像"]').waitFor();
   await page.waitForFunction(() => {
