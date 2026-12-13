@@ -121,6 +121,9 @@ export type ImageEl = Base & {
   beautyFaceOverrides?: Record<string, Partial<BeautySettings>>;
   // Face-aware, device-rendered cosmetics; kept separate from manual sliders.
   makeupStyle?: MakeupStyleId;
+  // Optional for backward-compatible editable projects. 0..100 pigment strength.
+  makeupStrength?: number;
+  makeupFaceStrengths?: Record<string, number>;
   // 'none' explicitly removes makeup on this face when a global style exists.
   makeupFaceStyles?: Record<string, MakeupStyleId | 'none'>;
 };

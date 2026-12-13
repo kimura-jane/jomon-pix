@@ -94,6 +94,15 @@ try {
 
   await page.locator('[data-beauty-state="ready"]').waitFor({ timeout: 60000 });
   const naturalPng = await saveEditedPng('normal makeup preset');
+  const intensity=page.getByRole('slider',{name:'メイクの濃さ',exact:true});
+  assert.equal(await intensity.inputValue(),'70');
+  await intensity.focus();await page.keyboard.press('End');
+  await waitWork(s=>image(s)?.makeupStrength===100,'makeup strength maximum');
+  const strongPng=await saveEditedPng('stronger makeup');
+  assert.notEqual(strongPng.checksum,naturalPng.checksum,'Intensity must change actual PNG export');
+  await page.getByRole('button',{name:'戻す',exact:true}).click();
+  await waitWork(s=>image(s)?.makeupStrength===70,'undo strength');
+  assert.equal((await saveEditedPng('undo strength')).checksum,naturalPng.checksum);
   const fields = [
     ['美肌', 'smooth'], ['明るさ', 'bright'], ['血色', 'warmth'],
     ['小顔', 'slim'], ['あごシャープ', 'chin'], ['目の大きさ', 'eyes'],
@@ -173,6 +182,10 @@ try {
     'one-face idol preset');
   assert.equal(image(personalized).beautyFaceOverrides['1'].blush, 20);
   assert.equal(image(personalized).makeupFaceStyles['1'], 'idol');
+  await page.getByRole('slider',{name:'メイクの濃さ',exact:true}).focus();
+  await page.keyboard.press('End');
+  const perFace=await waitWork(s=>image(s)?.makeupFaceStrengths?.['1']===100,'individual makeup strength');
+  assert.equal(image(perFace).makeupFaceStrengths['0'],undefined);
   assert.equal(image(personalized).beautyFaceOverrides['0'], undefined);
   assert.equal(image(personalized).beauty?.smooth ?? 0, 0);
   await page.getByRole('button', { name: '全員', exact: true }).click();
@@ -182,6 +195,7 @@ try {
   assert.equal(image(everyone).beauty.eyes, 20);
   assert.equal(image(everyone).makeupStyle, 'pien');
   assert.equal(image(everyone).makeupFaceStyles, undefined);
+  assert.equal(image(everyone).makeupFaceStrengths, undefined);
   assert.equal(await menu.getByRole('button', { name: 'ぴえん系' }).getAttribute('aria-pressed'), 'true');
   await page.getByRole('button', { name: '戻す' }).click();
   const undo = await waitWork((s) =>
@@ -189,6 +203,7 @@ try {
     (image(s)?.beauty?.smooth ?? 0) === 0, 'undo everyone restores individual makeup');
   assert.equal(image(undo).beautyFaceOverrides['1'].lip, 18);
   assert.equal(image(undo).makeupFaceStyles['1'], 'idol');
+  assert.equal(image(undo).makeupFaceStrengths['1'],100);
   // Editor Undo clears the selected element. With multiple photos the Beauty
   // panel cannot infer a target until the user selects one again.
   await page.getByRole('button', { name: '写真2', exact: true }).first().click();

@@ -1,6 +1,6 @@
 import type { BeautySettings } from '../types';
 import { renderLegBeauty } from './legProcessor';
-import { renderFaceMakeup, renderManualMakeup } from './faceMakeup';
+import { renderFaceMakeup, renderManualMakeup, normalizeMakeupStrength } from './faceMakeup';
 import type { MakeupStyleId } from '../types';
 
 export type Landmark = { x: number; y: number };
@@ -29,6 +29,8 @@ export function beautySignature(
   faceOverrides?: Record<string, Partial<BeautySettings>>,
   makeupStyle?: MakeupStyleId,
   makeupFaceStyles?: Record<string, MakeupStyleId | 'none'>,
+  makeupStrength?: number,
+  makeupFaceStrengths?: Record<string, number>,
 ): string {
   const base = settings ?? DEFAULT_BEAUTY;
   const entries = Object.entries(faceOverrides ?? {})
@@ -49,7 +51,10 @@ export function beautySignature(
       patch[field] === undefined ? '-' : Math.round(patch[field] ?? 0)).join('/')).join('') +
     '|cosmetics=' + (makeupStyle ?? 'none') +
     Object.entries(makeupFaceStyles ?? {}).sort(([a], [b]) => Number(a) - Number(b))
-      .map(([face, style]) => ',' + face + ':' + style).join('');
+      .map(([face, style]) => ',' + face + ':' + style).join('') +
+    '|strength=' + normalizeMakeupStrength(makeupStrength) +
+    Object.entries(makeupFaceStrengths ?? {}).sort(([a],[b])=>Number(a)-Number(b))
+      .map(([face,value])=>','+face+':'+normalizeMakeupStrength(value)).join('');
 }
 
 let landmarkerPromise: Promise<import('@mediapipe/tasks-vision').FaceLandmarker> | undefined;
@@ -557,6 +562,8 @@ export async function renderBeauty(
   faceOverrides?: Record<string, Partial<BeautySettings>>,
   makeupStyle?: MakeupStyleId,
   makeupFaceStyles?: Record<string, MakeupStyleId | 'none'>,
+  makeupStrength?: number,
+  makeupFaceStrengths?: Record<string, number>,
 ): Promise<BeautyRender | null> {
   const naturalW = source.naturalWidth;
   const naturalH = source.naturalHeight;
@@ -618,7 +625,7 @@ export async function renderBeauty(
     skinCorrection(canvas, face, localSettings, width);
     if (localMakeup && localMakeup !== 'none') {
       renderFaceMakeup(ctx2d(canvas), face, w, h, localMakeup, width, height,
-        localSettings.lip, localSettings.blush);
+        localSettings.lip, localSettings.blush, makeupFaceStrengths?.[String(index)] ?? makeupStrength);
     } else {
       renderManualMakeup(ctx2d(canvas), face, w, h, width, height,
         localSettings.lip, localSettings.blush);

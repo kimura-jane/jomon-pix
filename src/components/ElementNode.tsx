@@ -214,7 +214,7 @@ function ImageNode({
   attached: CanvasEl[];
 }) {
   const [img] = useImage(el.src, 'anonymous');
-  const beautyPreview = useBeautyPreview(el.id, el.src, img, el.beauty, el.beautyFaceOverrides, el.makeupStyle, el.makeupFaceStyles);
+  const beautyPreview = useBeautyPreview(el.id, el.src, img, el.beauty, el.beautyFaceOverrides, el.makeupStyle, el.makeupFaceStyles, el.makeupStrength, el.makeupFaceStrengths);
   const ref = useRef<Konva.Image>(null);
 
   const common = useCommon(el);
