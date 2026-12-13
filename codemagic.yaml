@@ -76,13 +76,13 @@ workflows:
       - name: Set and verify numeric App Store build number
         script: |
           set -euo pipefail
-          # BUILD_NUMBER is the documented Codemagic sequence number.
-          # Do not use CM_BUILD_NUMBER: it previously produced CFBundleVersion=YES.
-          # Release 1.1.5 follows the configured 1.1.4 build 22.
-          # Keep the requested +1 independent of CI retries; later releases use the sequence again.
-          if [ "$(node -p 'require("./package.json").version')" = '1.1.5' ]; then export BUILD_NUMBER=23; fi
-          : "${BUILD_NUMBER:?Codemagic BUILD_NUMBER is not defined}"
-          python3 scripts/set_ios_build_number.py "$BUILD_NUMBER"
+          # Read both published and TestFlight builds; fail before signing
+          # if the live lookup is unavailable rather than guessing a number.
+          STORE=$(app-store-connect get-latest-app-store-build-number 6834816768)
+          TESTFLIGHT=$(app-store-connect get-latest-testflight-build-number 6834816768)
+          JOMON_IOS_BUILD_NUMBER=$(python3 scripts/choose_ios_build_number.py "$STORE" "$TESTFLIGHT")
+          echo "JOMON_IOS_BUILD_NUMBER=$JOMON_IOS_BUILD_NUMBER" >> "$CM_ENV"
+          python3 scripts/set_ios_build_number.py "$JOMON_IOS_BUILD_NUMBER"
       - name: Build signed IPA
         script: |
           cd "$CM_BUILD_DIR/ios/App"
@@ -92,8 +92,17 @@ workflows:
       - name: Verify built IPA version before App Store Connect upload
         script: |
           set -euo pipefail
-          if [ "$(node -p 'require("./package.json").version')" = '1.1.5' ]; then export BUILD_NUMBER=23; fi
+          : "${JOMON_IOS_BUILD_NUMBER:?Missing selected iOS build number}"
+          export BUILD_NUMBER="$JOMON_IOS_BUILD_NUMBER"
           python3 scripts/verify_ios_ipa_version.py
+          # Catch uploads made while this build was compiling.
+          STORE=$(app-store-connect get-latest-app-store-build-number 6834816768)
+          TESTFLIGHT=$(app-store-connect get-latest-testflight-build-number 6834816768)
+          NEXT=$(python3 scripts/choose_ios_build_number.py "$STORE" "$TESTFLIGHT")
+          if [ "$NEXT" -gt "$JOMON_IOS_BUILD_NUMBER" ]; then
+            echo "Build number already used during compilation. Restart with a fresh number." >&2
+            exit 1
+          fi
     artifacts:
       - "ios/App/build/ios/ipa/*.ipa"
       - "build/ios/ipa/*.ipa"

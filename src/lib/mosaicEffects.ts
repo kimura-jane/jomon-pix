@@ -24,6 +24,58 @@ function canvas(width: number, height: number): HTMLCanvasElement {
   return element;
 }
 
+// Same relative strength at preview and export sizes. The persisted slider
+// remains 8..60 for compatibility; it maps to 1.5..6% of the shorter edge.
+export function mosaicTileSize(width: number, height: number, strength: number): number {
+  return Math.max(1, Math.min(width, height) * (.015 + (Math.max(8, Math.min(60, strength)) - 8) / 52 * .045));
+}
+
+// Safari/WKWebView need no CanvasRenderingContext2D.filter support.
+// Downsample before a separable-equivalent 3x3 kernel, twice, using
+// premultiplied alpha. Interpolate ONLY the processed low-resolution image.
+function drawPortableBlur(ctx: CanvasRenderingContext2D, source: CanvasImageSource,
+  width: number, height: number, tile: number): void {
+  const factor = Math.max(2, tile / 2);
+  const small = canvas(Math.ceil(width / factor), Math.ceil(height / factor));
+  const sample = small.getContext('2d', { willReadFrequently: true });
+  if (!sample) throw new Error('この端末で画像を加工できません');
+  sample.imageSmoothingEnabled = true;
+  sample.imageSmoothingQuality = 'high';
+  sample.drawImage(source, 0, 0, small.width, small.height);
+  const w = small.width, h = small.height;
+  const pixels = sample.getImageData(0, 0, w, h);
+  let data = new Float32Array(pixels.data.length);
+  for (let i = 0; i < data.length; i += 4) {
+    const a = pixels.data[i + 3] / 255;
+    data[i] = pixels.data[i] * a;
+    data[i+1] = pixels.data[i+1] * a;
+    data[i+2] = pixels.data[i+2] * a;
+    data[i+3] = a;
+  }
+  const kernel = [1, 2, 1];
+  for (let pass = 0; pass < 2; pass++) {
+    const next = new Float32Array(data.length);
+    for (let y=0; y<h; y++) for (let x=0; x<w; x++) {
+      const dst=(y*w+x)*4;
+      for (let dy=-1; dy<=1; dy++) for (let dx=-1; dx<=1; dx++) {
+        const src=(Math.max(0,Math.min(h-1,y+dy))*w+Math.max(0,Math.min(w-1,x+dx)))*4;
+        const weight=kernel[dy+1]*kernel[dx+1]/16;
+        for(let channel=0;channel<4;channel++) next[dst+channel]+=data[src+channel]*weight;
+      }
+    }
+    data=next;
+  }
+  for(let i=0;i<data.length;i+=4){
+    const a=data[i+3];
+    for(let c=0;c<3;c++)pixels.data[i+c]=a>0?data[i+c]/a:0;
+    pixels.data[i+3]=a*255;
+  }
+  sample.putImageData(pixels,0,0);
+  ctx.imageSmoothingEnabled=true;
+  ctx.imageSmoothingQuality='high';
+  ctx.drawImage(small,0,0,width,height);
+}
+
 function pathPolygon(
   ctx: CanvasRenderingContext2D,
   points: ReadonlyArray<readonly [number, number]>,
@@ -59,14 +111,9 @@ export function drawMosaicEffect(
       return;
     }
 
-    const tile = Math.max(4, Math.min(90, Math.round(size)));
+    const tile = Math.max(1, Math.round(size));
     if (effect === 'blur') {
-      // Draw from a slightly expanded source so the blurred canvas edges
-      // remain covered instead of revealing a sharp unprocessed strip.
-      const radius = Math.max(3, Math.min(60, Math.round(tile * 0.85)));
-      ctx.filter = 'blur(' + radius + 'px)';
-      ctx.drawImage(source, -radius, -radius, width + 2 * radius, height + 2 * radius);
-      ctx.filter = 'none';
+      drawPortableBlur(ctx, source, width, height, tile);
       return;
     }
 

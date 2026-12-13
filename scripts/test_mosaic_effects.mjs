@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import ts from 'typescript';
 import { chromium, webkit } from 'playwright';
 
 const base = process.env.JOMON_TEST_URL ?? 'http://127.0.0.1:4173/jomon-pix/';
@@ -13,7 +14,8 @@ try {
   const page = await browser.newPage({ viewport: { width: 393, height: 852 } });
   const uncaught = [];
   await page.addInitScript(() => Object.defineProperty(navigator,'canShare',{value:()=>false,configurable:true}));
-  page.on('dialog',d=>void d.accept());
+  const messages=[];
+  page.on('dialog',d=>{messages.push(d.message());void d.accept();});
   page.on('pageerror', (error) => uncaught.push(error.message));
 
   await page.goto(base, { waitUntil: 'domcontentloaded' });
@@ -23,6 +25,43 @@ try {
   assert.equal(await imageTab.count(), 1, 'Image tab should be named Home');
   assert.equal(await page.locator('.bar [aria-label="戻す"]').count(), 1, 'Undo remains available');
   assert.equal(await page.locator('.bar [aria-label="やり直す"]').count(), 0, 'Redo control removed');
+
+  // Run the actual renderer independently of browser filter support.
+  const renderer=ts.transpileModule(fs.readFileSync('src/lib/mosaicEffects.ts','utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2020,module:ts.ModuleKind.ESNext}}).outputText;
+  const blurResults=await page.evaluate(async js=>{
+    const {drawMosaicEffect,mosaicTileSize}=await import('data:text/javascript;base64,'+btoa(unescape(encodeURIComponent(js))));
+    const canvas=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c;};
+    const contrast=(data,w,h)=>{
+      let sum=0,n=0;
+      for(let y=0;y<h;y++)for(let x=1;x<w;x++){
+        const i=(y*w+x)*4;
+        sum+=Math.abs(data[i]-data[i-4]);n++;
+      }
+      return sum/n;
+    };
+    const results=[];
+    for(const [w,h] of [[320,240],[1400,1000],[4000,1000]]){
+      const original=canvas(w,h),ctx=original.getContext('2d');
+      for(let x=0;x<w;x+=2){ctx.fillStyle=x%4===0?'#000':'#fff';ctx.fillRect(x,0,2,h);}
+      const before=contrast(ctx.getImageData(0,0,w,h).data,w,h);
+      for(const strength of [8,60]){
+        const output=canvas(w,h),out=output.getContext('2d');
+        // Accessing filter here would throw, regardless of browser support.
+        Object.defineProperty(out,'filter',{get(){throw Error('filter read');},set(){throw Error('filter write');}});
+        drawMosaicEffect(out,original,w,h,mosaicTileSize(w,h,strength),'blur');
+        const data=out.getImageData(0,0,w,h).data;
+        let transparent=0;
+        for(let i=3;i<data.length;i+=4)if(data[i]!==255)transparent++;
+        results.push({w,h,strength,ratio:contrast(data,w,h)/before,transparent});
+      }
+    }
+    return results;
+  },renderer);
+  for(const r of blurResults){
+    assert(r.ratio<.25,'Portable blur must suppress high-frequency contrast: '+JSON.stringify(r));
+    assert.equal(r.transparent,0,'Opaque photo must remain opaque, including edges');
+  }
+  console.log('Portable blur (filter unavailable), 3 resolutions, 2 strengths:',JSON.stringify(blurResults));
 
   const photo = await page.evaluate(() => {
     const canvas = document.createElement('canvas');
@@ -54,7 +93,7 @@ try {
   }
 
   await modes.filter({ hasText: '写真全体' }).click();
-  await page.getByRole('button', { name: '▦ 全体にモザイク' }).click();
+  await page.getByRole('button', { name: '全体にモザイク' }).click();
   const dialog = page.getByRole('dialog', { name: 'モザイク加工' });
   await dialog.waitFor();
   const styles = dialog.locator('.mosaic-style');
@@ -109,7 +148,7 @@ try {
   await styles.nth(5).click();
   await dialog.getByRole('button', { name: 'モザイクを適用' }).click();
   await dialog.waitFor({ state: 'hidden' });
-  await page.getByRole('button', { name: '▦ 全体にモザイク' }).click();
+  await page.getByRole('button', { name: '全体にモザイク' }).click();
   const result = await page.locator('img[alt="モザイク対象の写真"]').getAttribute('src');
   const pixel = await page.evaluate(async (src) => {
     const img = new Image();
@@ -128,7 +167,7 @@ try {
   // Undo updates the editor store synchronously, but React redraws the
   // thumbnail/modal asynchronously. Wait for the source image to settle
   // rather than reading a stale preview during the transition.
-  await page.getByRole('button', { name: '▦ 全体にモザイク' }).click();
+  await page.getByRole('button', { name: '全体にモザイク' }).click();
   await page.getByRole('dialog', { name: 'モザイク加工' }).getByRole('button', { name: '範囲指定' }).click();
   await page.waitForFunction((originalSrc) => {
     const img = document.querySelector('img[alt="モザイク対象の写真"]');
@@ -162,7 +201,7 @@ try {
     }
     throw Error('Mosaic saved state did not reach: '+label);
   };
-  await page.getByRole('button',{name:'▦ 全体にモザイク'}).click();
+  await page.getByRole('button',{name:'全体にモザイク'}).click();
   await dialog.getByRole('button',{name:'範囲指定',exact:true}).click();
   await styles.nth(5).click();
   await image.waitFor();
@@ -181,7 +220,7 @@ try {
   assert.equal(first.mosaicEdit.baseSrc,storedOriginal);
   assert.equal(first.mosaicEdit.steps[0].mode,'rectangle');
   assert.notEqual(first.src,storedOriginal);
-  await page.getByRole('button',{name:'▦ 全体にモザイク'}).click();
+  await page.getByRole('button',{name:'全体にモザイク'}).click();
   await styles.nth(5).click();
   await dialog.getByRole('button',{name:'モザイクを適用',exact:true}).click();
   await dialog.waitFor({state:'hidden'});
@@ -220,6 +259,29 @@ try {
   const download=await pending;
   const backup=JSON.parse(fs.readFileSync(await download.path(),'utf8'));
   assert.deepEqual(backup.artwork.elements.find(e=>e.type==='image').mosaicEdit,second.mosaicEdit,'JSON preserves editable mosaic');
+  assert(messages.some(msg=>msg.includes('他人に共有するとモザイクを解除できます')),'Full backup must warn about original photo');
+  const flatPending=page.waitForEvent('download',{timeout:30000});
+  await page.getByRole('button',{name:'モザイク再編集情報なしで保存',exact:true}).click();
+  const flat=JSON.parse(fs.readFileSync(await (await flatPending).path(),'utf8'));
+  const flatPhoto=flat.artwork.elements.find(e=>e.type==='image');
+  assert.equal(flatPhoto.src,second.src);
+  assert(!('mosaicEdit' in flatPhoto));
+  assert(!JSON.stringify(flat).includes(storedOriginal),'Flattened backup must omit the mosaic original');
+  // Import invalid recipes while keeping the current valid work intact.
+  for(const mutate of [
+    edit=>{edit.steps[0].region.start.x=-1;},
+    edit=>{edit.steps=Array(13).fill(edit.steps[0]);},
+    edit=>{edit.baseSrc='https://example.invalid/photo.png';},
+    edit=>{edit.baseSrc='data:image/png;base64,AAAA';},
+  ]){
+    const invalid=JSON.parse(JSON.stringify(backup));
+    mutate(invalid.artwork.elements.find(e=>e.type==='image').mosaicEdit);
+    const n=messages.length;
+    await page.locator('input[accept=".json,application/json"]').setInputFiles({name:'invalid-mosaic.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(invalid))});
+    await page.waitForFunction(()=>!document.querySelector('.modal button:disabled'));
+    assert(messages.slice(n).some(msg=>msg.includes('形式またはサイズが正しくありません')),'Invalid mosaic metadata must be rejected');
+    assert.equal((await readPhoto()).src,second.src);
+  }
   await page.locator('input[accept=".json,application/json"]').setInputFiles({name:'mosaic.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(backup))});
   await page.waitForFunction(()=>!document.querySelector('input[accept=".json,application/json"]'));
   await page.reload({waitUntil:'domcontentloaded'});
@@ -238,14 +300,14 @@ try {
   await applied.getByRole('button',{name:'モザイクを戻す',exact:true}).click();
   const undone=await waitPhoto(p=>p.mosaicEdit?.steps.length===1,'mosaic-only undo');
   assert.equal(undone.src,first.src,'Replayed rectangle must match the original applied bitmap');
-  await applied.getByRole('button',{name:'全解除',exact:true}).click();
+  await applied.getByRole('button',{name:'この写真のモザイクを全部解除',exact:true}).click();
   const cleared=await waitPhoto(p=>!p.mosaicEdit&&p.src===storedOriginal,'clear all');
   for(const key of ['id','x','y','width','height','rotation','scaleX','scaleY','filter','drawings','beauty','makeupStyle']){
     assert.deepEqual(cleared[key],first[key],'Mosaic-only editing must preserve '+key);
   }
   await page.locator('.bar [aria-label="戻す"]').click();
   await waitPhoto(p=>p.mosaicEdit?.steps.length===1&&p.src===first.src,'global undo after clear all');
-  await applied.getByRole('button',{name:'全解除',exact:true}).click();
+  await applied.getByRole('button',{name:'この写真のモザイクを全部解除',exact:true}).click();
   await waitPhoto(p=>!p.mosaicEdit&&p.src===storedOriginal,'final clear');
   console.log('Mosaic edit history, draft clear/undo, persisted re-edit and selective removal: PASS');
 
@@ -253,7 +315,7 @@ try {
   await page.locator('.lang-switch').click();
   await page.locator('.bar button.tab').filter({ hasText: 'Home' }).waitFor();
   await page.locator('.panel .seg button').filter({ hasText: 'Entire Photo' }).click();
-  await page.getByRole('button', { name: '▦ Mosaic Entire Photo' }).click();
+  await page.getByRole('button', { name: 'Mosaic Entire Photo' }).click();
   const labels = await page.locator('.mosaic-style span:last-child').allTextContents();
   assert.ok(labels.includes('Standard') && labels.includes('Solid Black') && labels.includes('Hexagon'));
   await page.getByRole('button', { name: 'Cancel' }).click();

@@ -3,12 +3,12 @@ import { UiIcon } from './UiIcon';
 import { isMosaicEdit, MAX_MOSAIC_STEPS, MAX_MOSAIC_STROKES, MAX_MOSAIC_POINTS } from '../lib/mosaicEdit';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useAutosaveStatus, useEditor } from '../store';
+import { flushAutosave, useEditor } from '../store';
 import { removeBg } from '../lib/removeBg';
 import { isNativeApp } from '../lib/nativeFileShare';
 import type { ImageEl, MosaicEdit, MosaicStep, MosaicMode, MosaicPoint, MosaicRegion, MosaicStroke } from '../types';
 import { getPhotoLabel } from '../lib/photoAttachments';
-import { drawMosaicEffect, MOSAIC_EFFECT_OPTIONS, type MosaicEffect } from '../lib/mosaicEffects';
+import { drawMosaicEffect, mosaicTileSize, MOSAIC_EFFECT_OPTIONS, type MosaicEffect } from '../lib/mosaicEffects';
 
 type Mode = MosaicMode;
 type Point = MosaicPoint;
@@ -81,7 +81,7 @@ function pixelate(
 
   const mosaic = createCanvas(width, height);
   const mosaicCtx = context(mosaic);
-  drawMosaicEffect(mosaicCtx, img, width, height, tileSize * scale, effect);
+  drawMosaicEffect(mosaicCtx, img, width, height, mosaicTileSize(width, height, tileSize), effect);
 
   if (mode !== 'all' && mode !== 'background') {
     const mask = createCanvas(width, height);
@@ -122,9 +122,17 @@ function pixelate(
     mosaicCtx.globalCompositeOperation = 'destination-in';
     mosaicCtx.drawImage(mask, 0, 0);
     mosaicCtx.globalCompositeOperation = 'source-over';
+    // Remove original pixels inside the selection before compositing the
+    // effect. Transparent processed pixels must not reveal a sharp original.
+    out.globalCompositeOperation = 'destination-out';
+    out.drawImage(mask, 0, 0);
+    out.globalCompositeOperation = 'lighter';
+    out.drawImage(mosaic, 0, 0);
+    out.globalCompositeOperation = 'source-over';
+  } else {
+    out.clearRect(0, 0, width, height);
+    out.drawImage(mosaic, 0, 0);
   }
-
-  out.drawImage(mosaic, 0, 0);
 
   if (mode === 'background') {
     if (!foreground) throw new Error('被写体の自動判定が完了していません');
@@ -575,8 +583,7 @@ function MosaicDialog({
       state.endHistoryGroup();
       state.update(photo.id, { src: result, mosaicEdit: edit });
       window.dispatchEvent(new Event('jomon-pix:fit-canvas'));
-      const saved = useAutosaveStatus.getState();
-      if (saved.status === 'failed') {
+      if (!await flushAutosave()) {
         alert(uiMessage('加工は反映されましたが、自動保存できません。画像サイズや保存容量を確認してください。'));
       }
       onClose();
@@ -658,15 +665,15 @@ function MosaicDialog({
           display: 'flex', alignItems: 'center', gap: 6, flex: 'none', flexWrap: 'wrap',
         }}>
           <button type="button" className="chip" aria-label="縮小" disabled={working || camera.zoom <= 1}
-            onClick={() => changeZoom(1 / 1.5)} style={{ minWidth: 40, minHeight: 40 }}>−</button>
+            onClick={() => changeZoom(1 / 1.5)} style={{ minWidth: 44, minHeight: 44 }}><UiIcon name="minus" size={18}/></button>
           <span style={{ fontSize: 12, fontWeight: 700, minWidth: 40, textAlign: 'center' }}>{Math.round(camera.zoom * 100)}%</span>
           <button type="button" className="chip" aria-label="拡大" disabled={working || camera.zoom >= MAX_ZOOM}
-            onClick={() => changeZoom(1.5)} style={{ minWidth: 40, minHeight: 40 }}>＋</button>
+            onClick={() => changeZoom(1.5)} style={{ minWidth: 44, minHeight: 44 }}><UiIcon name="plus" size={18}/></button>
           <button type="button" className="chip" aria-label="全体表示" disabled={working}
-            onClick={() => { if (!pointers.current.size) updateCamera(FIT); }} style={{ minHeight: 40 }}>⤢</button>
+            onClick={() => { if (!pointers.current.size) updateCamera(FIT); }} style={{ minHeight: 44 }}><UiIcon name="expand" size={18}/></button>
           <button type="button" className={`chip ${moveMode ? 'on' : ''}`} aria-pressed={moveMode}
             disabled={working} onClick={() => { if (!pointers.current.size) setMoveMode((old) => !old); }}
-            style={{ minHeight: 40, marginLeft: 'auto' }}>✋ <span>移動</span></button>
+            style={{ minHeight: 44, marginLeft: 'auto' }}><UiIcon name="move" size={18}/> <span>移動</span></button>
         </div>
         <div
           ref={spaceRef}
@@ -784,7 +791,7 @@ function MosaicDialog({
             onClick={clearSelection}><UiIcon name="eraser" size={18}/><span>全解除</span></button>
         </div>
         {effect !== 'black' && <label className="slider">
-          {effect === 'blur' ? 'ぼかしの強さ' : 'モザイクの粗さ'} {tileSize}px
+          {effect === 'blur' ? 'ぼかしの強さ' : 'モザイクの粗さ'} {Math.round((tileSize - 8) / 52 * 100)}%
           <input
             type="range"
             min={8}
@@ -859,12 +866,17 @@ export function MosaicPanel() {
   const photos = elements.filter(
     (el): el is ImageEl => el.type === 'image' && !el.locked && !el.hidden,
   );
-  const selected = photos.find((el) => el.id === selectedId);
+  const selectedElement = elements.find(el => el.id === selectedId);
+  const selectedPhotoId = selectedElement?.type === 'image' ? selectedElement.id :
+    selectedElement?.type === 'text' || selectedElement?.type === 'sticker' ? selectedElement.parentImageId : undefined;
+  const selected = photos.find(el => el.id === selectedPhotoId);
+  const blockedPhoto = !!selectedPhotoId && !selected;
   // どのモードも、選択中の写真を処理する。
   // 「背景だけ」はキャンバスの最背面画像という意味ではない。
-  const target = selected ?? photos[photos.length - 1];
+  const target = blockedPhoto ? undefined : selected ?? (photos.length === 1 ? photos[0] : undefined);
   const edit = target?.mosaicEdit;
   const dialogPhoto = open ? photos.find(photo => photo.id === open.photoId) : undefined;
+  useEffect(() => { if (open && !dialogPhoto) setOpen(null); }, [open, dialogPhoto]);
   const restoreMosaic = async (all: boolean) => {
     if (!target || !edit || busy || !isMosaicEdit(edit)) return;
     setBusy(true);
@@ -880,6 +892,9 @@ export function MosaicPanel() {
       }
       state.endHistoryGroup();
       state.update(target.id, { src, mosaicEdit: steps.length ? { baseSrc: edit.baseSrc, steps } : undefined });
+      if (!await flushAutosave()) {
+        setError('加工は反映されましたが、自動保存できません。画像サイズや保存容量を確認してください。');
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'モザイクを解除できませんでした。');
     } finally {
@@ -909,12 +924,10 @@ export function MosaicPanel() {
         ))}
       </div>
       {photos.length === 0 ? (
-        <p className="hint-s">
-          先に写真を追加してください。
-        </p>
+        <p className="hint-s">{blockedPhoto || elements.some(el => el.type === 'image') ? '写真のロック・非表示を解除してください。' : '先に写真を追加してください。'}</p>
       ) : (
         <>
-          {photos.length > 1 && (
+          {(photos.length > 1 || blockedPhoto) && (
             <>
               <div className="label">写真を選択</div>
               <div className="row" style={{ flexWrap: 'nowrap', overflowX: 'auto' }}>
@@ -946,22 +959,23 @@ export function MosaicPanel() {
               </div>
             </>
           )}
+          {blockedPhoto && <p className="hint-s">写真のロック・非表示を解除してください。</p>}
           <button
             type="button"
             className="big-btn"
             disabled={!target || busy || (edit?.steps.length ?? 0) >= MAX_MOSAIC_STEPS}
             onClick={() => target && setOpen({ kind: 'add', photoId: target.id })}
           >
-            {mode === 'all'
-              ? '▦ 全体にモザイク'
+            <UiIcon name="grid" size={18}/> <span>{mode === 'all'
+              ? '全体にモザイク'
               : mode === 'background'
-                ? '▦ 背景だけモザイク'
-                : '▦ 範囲を指定'}
+                ? '背景だけモザイク'
+                : '範囲を指定'}</span>
           </button>
           {edit && <div className="mosaic-draft-actions mosaic-saved-actions" role="group" aria-label="適用済みモザイク">
             <button type="button" className="chip" disabled={busy} onClick={() => void restoreMosaic(false)}>
               <UiIcon name="undo" size={18}/><span>モザイクを戻す</span></button>
-            <button type="button" className="chip" disabled={busy} onClick={() => void restoreMosaic(true)}>
+            <button type="button" className="chip" aria-label="この写真のモザイクを全部解除" disabled={busy} onClick={() => void restoreMosaic(true)}>
               <UiIcon name="eraser" size={18}/><span>全解除</span></button>
             <button type="button" className="chip" disabled={busy} onClick={() => {
               const last = edit.steps[edit.steps.length - 1];

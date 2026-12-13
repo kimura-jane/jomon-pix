@@ -2,7 +2,7 @@ import { UiIcon } from './UiIcon';
 
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { getUiLanguage, onUiLanguageChange, setUiLanguage, translateUiText } from '../lib/uiLanguage';
+import { getUiLanguage, onUiLanguageChange, setUiLanguage, translateUiText, uiMessage } from '../lib/uiLanguage';
 import { flushAutosave, useAutosaveStatus, useEditor, type CanvasPreset } from '../store';
 import { exportBlob } from '../lib/stageRef';
 import { SaveModal } from './SaveModal';
@@ -358,14 +358,39 @@ function parseBackup(raw: string): Artwork {
   };
 }
 
-function createBackupFile(): File {
+// Validate raster dimensions before allowing a backup to replace the project.
+async function validateMosaicImages(artwork: Artwork): Promise<void> {
+  const sizeOf = async (src: string) => {
+    const image = new Image();
+    image.src = src;
+    try { await image.decode(); }
+    catch { throw new Error('作品データの形式またはサイズが正しくありません。'); }
+    const w = image.naturalWidth, h = image.naturalHeight;
+    if (!w || !h || w > 10000 || h > 10000 || w*h > 10000000) throw new Error('作品データの形式またはサイズが正しくありません。');
+    return w + 'x' + h;
+  };
+  for (const el of artwork.elements) {
+    if (el.type !== 'image' || !el.mosaicEdit) continue;
+    const size = await sizeOf(el.src);
+    if (await sizeOf(el.mosaicEdit.baseSrc) !== size) throw new Error('作品データの形式またはサイズが正しくありません。');
+    for (const step of el.mosaicEdit.steps) {
+      if (step.foregroundMask && await sizeOf(step.foregroundMask) !== size) throw new Error('作品データの形式またはサイズが正しくありません。');
+    }
+  }
+}
+
+function createBackupFile(includeMosaicEdits = true): File {
   const state = useEditor.getState();
   const backup: Backup = {
     app: 'JOMON pix',
     formatVersion: 1,
     exportedAt: new Date().toISOString(),
     artwork: {
-      elements: state.elements,
+      elements: includeMosaicEdits ? state.elements : state.elements.map(element => {
+        if (element.type !== 'image') return element;
+        const { mosaicEdit: _omitted, ...flattened } = element;
+        return flattened;
+      }),
       bgColor: state.bgColor,
       sceneBackground: state.sceneBackground,
       socialTemplate: state.socialTemplate,
@@ -377,7 +402,7 @@ function createBackupFile(): File {
 
   return new File(
     [JSON.stringify(backup)],
-    `jomon-pix-work-${new Date().toISOString().slice(0, 10)}.json`,
+    `jomon-pix-work-${includeMosaicEdits ? '' : 'flattened-'}${new Date().toISOString().slice(0, 10)}.json`,
     { type: 'application/json' },
   );
 }
@@ -430,12 +455,14 @@ export function TopBar({ layersOpen, layersAvailable, onToggleLayers, onCloseLay
 
   // JSONには写真やスタンプのデータも含まれる。
   // iPhoneでは共有シートを優先し、非対応環境ではダウンロードする。
-  const exportWork = async () => {
+  const exportWork = async (includeMosaicEdits = true) => {
     if (workBusy) return;
+    if (includeMosaicEdits && useEditor.getState().elements.some(el => el.type === 'image' && !!el.mosaicEdit) &&
+        !window.confirm(uiMessage('加工前の写真も含まれます。他人に共有するとモザイクを解除できます。保存しますか？'))) return;
     setWorkBusy(true);
 
     try {
-      const file = createBackupFile();
+      const file = createBackupFile(includeMosaicEdits);
       if (isNativeApp()) {
         await shareNativeFile(file, file.name);
         return;
@@ -479,6 +506,7 @@ export function TopBar({ layersOpen, layersAvailable, onToggleLayers, onCloseLay
       }
 
       const artwork = parseBackup(await file.text());
+      await validateMosaicImages(artwork);
 
       const confirmed = window.confirm(
         uiLanguage === 'en'
@@ -650,10 +678,15 @@ export function TopBar({ layersOpen, layersAvailable, onToggleLayers, onCloseLay
             <h3>作品のバックアップ</h3>
 
             <button type="button" className="btn primary big"
-              disabled={workBusy} onClick={exportWork}>
+              disabled={workBusy} onClick={() => void exportWork()}>
               {workBusy ? '処理中…' : '作品をバックアップ'}
             </button>
 
+            {useEditor.getState().elements.some(el => el.type === 'image' && !!el.mosaicEdit) && (
+              <button type="button" className="btn big" disabled={workBusy} onClick={() => void exportWork(false)}>
+                モザイク再編集情報なしで保存
+              </button>
+            )}
             <button type="button" className="btn big"
               disabled={workBusy} onClick={() => importRef.current?.click()}>
               バックアップを読み込む
