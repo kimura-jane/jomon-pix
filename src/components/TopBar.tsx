@@ -240,6 +240,8 @@ function isCanvasElement(value: unknown): value is CanvasEl {
         (value.beautyFaceOverrides === undefined || isBeautyFaceOverrides(value.beautyFaceOverrides)) &&
         (value.makeupStyle === undefined || isMakeupStyle(value.makeupStyle)) &&
         (value.makeupFaceStyles === undefined || isMakeupFaceStyles(value.makeupFaceStyles)) &&
+        (value.makeupStrength === undefined || (isFiniteNumber(value.makeupStrength) && value.makeupStrength>=0 && value.makeupStrength<=100)) &&
+        (value.makeupFaceStrengths === undefined || (isRecord(value.makeupFaceStrengths) && Object.keys(value.makeupFaceStrengths).length<=10 && Object.entries(value.makeupFaceStrengths).every(([key,strength])=>/^[0-9]$/.test(key) && isFiniteNumber(strength) && strength>=0 && strength<=100))) &&
         (value.drawings === undefined ||
           (Array.isArray(value.drawings) && value.drawings.length <= 1000 &&
             value.drawings.every(isImageStroke)))

@@ -288,6 +288,7 @@ const messages: Record<string, string> = {
   '人物の解析を利用できません。加工せず元の写真を表示しています。':
     'Could not analyze the person. Showing the original photo.',
   '写真のロックを解除してください。': 'Unlock the photo first.',
+  'メイクの濃さ': 'Makeup Intensity',
   '加工前を表示中': 'Showing original', '長押しで比較': 'Hold to compare',
   '加工をリセット': 'Reset Adjustments',
   '範囲指定': 'Rectangle', 'ブラシ': 'Brush',

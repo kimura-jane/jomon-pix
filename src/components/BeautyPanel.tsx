@@ -7,10 +7,12 @@ import { BEAUTY_FIELDS, DEFAULT_BEAUTY } from '../lib/beautyProcessor';
 import { useBeautyStatus } from '../lib/beautyStatus';
 import { HistorySlider } from './HistorySlider';
 import { getPhotoLabel } from '../lib/photoAttachments';
+import { DEFAULT_MAKEUP_STRENGTH, normalizeMakeupStrength } from '../lib/faceMakeup';
 import { MAKEUP_PRESETS, clearFaceMakeupOverrides, MAKEUP_FIELDS, type MakeupPreset } from '../lib/makeupPresets';
 
+type AdjustmentKey = keyof BeautySettings | 'makeupStrength';
 type Control = {
-  key: keyof BeautySettings;
+  key: AdjustmentKey;
   label: string;
 };
 const CONTROLS: Control[] = [
@@ -20,6 +22,7 @@ const CONTROLS: Control[] = [
   { key: 'slim', label: '小顔' },
   { key: 'chin', label: 'あごシャープ' },
   { key: 'eyes', label: '目の大きさ' },
+  { key: 'makeupStrength', label: 'メイクの濃さ' },
   { key: 'lip', label: 'リップ' },
   { key: 'blush', label: 'チーク' },
   { key: 'legSlim', label: '脚を細く' },
@@ -44,13 +47,13 @@ export function BeautyPanel() {
 
   const [target, setTarget] = useState<'all' | number>('all');
   const [section, setSection] = useState<'face' | 'makeup' | 'body'>('face');
-  const [adjustment, setAdjustment] = useState<Record<'face' | 'makeup' | 'body', keyof BeautySettings>>({
+  const [adjustment, setAdjustment] = useState<Record<'face' | 'makeup' | 'body', AdjustmentKey>>({
     face: 'smooth', makeup: 'lip', body: 'legSlim',
   });
   const sectionControls = CONTROLS.filter(({ key }) => section === 'body'
     ? key === 'legSlim' || key === 'legLength'
-    : section === 'makeup' ? key === 'lip' || key === 'blush' || key === 'warmth'
-      : !['legSlim', 'legLength', 'lip', 'blush'].includes(key));
+    : section === 'makeup' ? key === 'makeupStrength' || key === 'lip' || key === 'blush' || key === 'warmth'
+      : !['legSlim', 'legLength', 'lip', 'blush', 'makeupStrength'].includes(key));
   const activeControl = sectionControls.find(control => control.key === adjustment[section]) ?? sectionControls[0];
   const [faceInfo, setFaceInfo] = useState<{ photoId: string; src: string; count: number } | null>(null);
   const [faceBusy, setFaceBusy] = useState(false);
@@ -92,6 +95,10 @@ export function BeautyPanel() {
     ? (count === 1 ? photo?.makeupFaceStyles?.['0'] ?? photo?.makeupStyle : photo?.makeupStyle)
     : (photo?.makeupFaceStyles?.[String(selectedIndex)] ?? photo?.makeupStyle);
   const selectedPreset = chosenStyle === 'none' ? undefined : chosenStyle;
+  const strengthIndex = selectedIndex ?? (count===1 ? 0 : null);
+  const strength = normalizeMakeupStrength((strengthIndex===null ? undefined : photo?.makeupFaceStrengths?.[String(strengthIndex)]) ?? photo?.makeupStrength);
+  const activeKey = activeControl.key;
+  const activeValue = activeKey==='makeupStrength' ? strength : visibleSettings[activeKey];
   const faceHasMakeup = selectedIndex !== null &&
     photo?.makeupFaceStyles?.[String(selectedIndex)] !== undefined;
 
@@ -120,8 +127,14 @@ export function BeautyPanel() {
     ? BEAUTY_FIELDS.some((key) => visibleSettings[key] > 0) || hasMakeup
     : hasFaceOverride || faceHasMakeup || hasLeg;
 
-  const change = (field: keyof BeautySettings, value: number) => {
+  const change = (field: AdjustmentKey, value: number) => {
     if (!photo || photo.locked) return;
+    if(field==='makeupStrength') {
+      if(!selectedPreset)return;
+      if(target==='all') editor.update(photo.id,{makeupStrength:value,makeupFaceStrengths:undefined});
+      else if(selectedIndex!==null) editor.update(photo.id,{makeupFaceStrengths:{...photo.makeupFaceStrengths,[String(selectedIndex)]:value}});
+      return;
+    }
     // Legs always belong to the photo, even when editing a single face.
     if (target === 'all' || field === 'legSlim' || field === 'legLength') {
       const next = { ...photo.beautyFaceOverrides };
@@ -149,6 +162,7 @@ export function BeautyPanel() {
 
   const applyMakeupPreset = (preset: MakeupPreset) => {
     if (!photo || photo.locked || faceBusy || count === 0) return;
+    setAdjustment(old=>({...old,makeup:'makeupStrength'}));
     if (target === 'all') {
       // A global preset replaces old per-face beauty adjustments so *every*
       // detected face receives the chosen look; legs are never modified.
@@ -157,6 +171,8 @@ export function BeautyPanel() {
         beautyFaceOverrides: clearFaceMakeupOverrides(photo.beautyFaceOverrides),
         makeupStyle: preset.id,
         makeupFaceStyles: undefined,
+        makeupStrength: DEFAULT_MAKEUP_STRENGTH,
+        makeupFaceStrengths: undefined,
       });
     } else if (selectedIndex !== null) {
       editor.update(photo.id, {
@@ -171,12 +187,14 @@ export function BeautyPanel() {
           ...photo.makeupFaceStyles,
           [String(selectedIndex)]: preset.id,
         },
+        makeupFaceStrengths: {...photo.makeupFaceStrengths,[String(selectedIndex)]:DEFAULT_MAKEUP_STRENGTH},
       });
     }
   };
 
   const removeMakeup = () => {
     if (!photo || photo.locked) return;
+    setAdjustment(old=>({...old,makeup:'lip'}));
     const empty = Object.fromEntries(MAKEUP_FIELDS.map((field) => [field, 0])) as
       Record<typeof MAKEUP_FIELDS[number], number>;
     if (target === 'all') {
@@ -185,6 +203,8 @@ export function BeautyPanel() {
         beautyFaceOverrides: clearFaceMakeupOverrides(photo.beautyFaceOverrides),
         makeupStyle: undefined,
         makeupFaceStyles: undefined,
+        makeupStrength: undefined,
+        makeupFaceStrengths: undefined,
       });
     } else if (selectedIndex !== null) {
       editor.update(photo.id, {
@@ -199,6 +219,7 @@ export function BeautyPanel() {
           ...photo.makeupFaceStyles,
           [String(selectedIndex)]: 'none',
         },
+        makeupFaceStrengths: {...photo.makeupFaceStrengths,[String(selectedIndex)]:DEFAULT_MAKEUP_STRENGTH},
       });
     }
   };
@@ -211,6 +232,8 @@ export function BeautyPanel() {
         beautyFaceOverrides: undefined,
         makeupStyle: undefined,
         makeupFaceStyles: undefined,
+        makeupStrength: undefined,
+        makeupFaceStrengths: undefined,
       });
     } else if (selectedIndex !== null) {
       if (hasFaceOverride || faceHasMakeup) {
@@ -218,9 +241,12 @@ export function BeautyPanel() {
         delete next[String(selectedIndex)];
         const nextStyles = { ...photo.makeupFaceStyles };
         delete nextStyles[String(selectedIndex)];
+        const nextStrengths={...photo.makeupFaceStrengths};
+        delete nextStrengths[String(selectedIndex)];
         editor.update(photo.id, {
           beautyFaceOverrides: next,
           makeupFaceStyles: nextStyles,
+          makeupFaceStrengths: nextStrengths,
         });
       } else if (hasLeg) {
         // Global leg sliders remain usable with a face selected. Reset only
@@ -335,6 +361,7 @@ export function BeautyPanel() {
           <div className="beauty-option-strip" role="group" aria-label="調整項目">
             {sectionControls.map(control => (
               <button key={control.key} type="button" className="chip"
+                disabled={control.key==='makeupStrength' && !selectedPreset}
                 aria-pressed={activeControl.key === control.key}
                 onClick={() => setAdjustment(old => ({ ...old, [section]: control.key }))}>
                 {control.label}
@@ -344,9 +371,9 @@ export function BeautyPanel() {
           <div className="beauty-slider-row">
             <HistorySlider key={activeControl.key} label={activeControl.label}
               min={0} max={100} step={1}
-              value={visibleSettings[activeControl.key]} elementId={photo.id}
-              disabled={photo.locked} onChange={value => change(activeControl.key, value)} />
-            <output className="beauty-slider-value">{visibleSettings[activeControl.key]}%</output>
+              value={activeValue} elementId={photo.id}
+              disabled={photo.locked || (activeKey==='makeupStrength'&&!selectedPreset)} onChange={value => change(activeControl.key, value)} />
+            <output className="beauty-slider-value">{activeValue}%</output>
           </div>
           <button type="button" className="chip beauty-reset"
             disabled={!hasValue || photo.locked}

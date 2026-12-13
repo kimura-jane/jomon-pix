@@ -21,33 +21,38 @@ type Palette = {
   bag: number;
   shimmer: boolean;
   gloss: boolean;
+  cheekAlpha: number;
+  lipAlpha: number;
+  shadowLift: number;
+  lineWidth: number;
+  strength?: number;
 };
 
 const COLORS: Record<MakeupStyleId, Palette> = {
   natural: { shadow: [165, 111, 85], liner: [77, 53, 47], brow: [91, 67, 57],
-    cheek: [230, 128, 111], lips: [191, 97, 105], shadowAlpha: .25,
-    browAlpha: .23, linerAlpha: .40, wing: .06, wingRise: .02,
-    lashes: 3, lashLength: .06, bag: .12, shimmer: false, gloss: false },
-  idol: { shadow: [236, 88, 153], liner: [75, 44, 63], brow: [116, 74, 79],
-    cheek: [247, 95, 146], lips: [223, 75, 134], shadowAlpha: .47,
-    browAlpha: .42, linerAlpha: .75, wing: .15, wingRise: .08,
-    lashes: 6, lashLength: .15, bag: .58, shimmer: true, gloss: true },
-  gyaru: { shadow: [123, 63, 45], liner: [30, 20, 24], brow: [81, 47, 38],
-    cheek: [201, 92, 72], lips: [181, 107, 92], shadowAlpha: .64,
-    browAlpha: .64, linerAlpha: .94, wing: .30, wingRise: .19,
-    lashes: 9, lashLength: .23, bag: .24, shimmer: false, gloss: true },
-  pien: { shadow: [210, 55, 94], liner: [85, 45, 67], brow: [118, 68, 80],
-    cheek: [241, 63, 114], lips: [209, 74, 126], shadowAlpha: .54,
-    browAlpha: .40, linerAlpha: .69, wing: .15, wingRise: -.17,
-    lashes: 6, lashLength: .13, bag: .91, shimmer: true, gloss: true },
-  korean: { shadow: [184, 120, 102], liner: [71, 52, 52], brow: [98, 81, 75],
-    cheek: [223, 120, 113], lips: [205, 55, 90], shadowAlpha: .37,
-    browAlpha: .46, linerAlpha: .60, wing: .14, wingRise: .03,
-    lashes: 5, lashLength: .10, bag: .43, shimmer: false, gloss: true },
-  y2k: { shadow: [146, 102, 230], liner: [61, 45, 116], brow: [113, 76, 109],
-    cheek: [216, 100, 194], lips: [174, 68, 157], shadowAlpha: .66,
-    browAlpha: .44, linerAlpha: .83, wing: .28, wingRise: .16,
-    lashes: 7, lashLength: .17, bag: .34, shimmer: true, gloss: true },
+    cheek: [230, 128, 111], lips: [191, 97, 105], shadowAlpha: .40,
+    browAlpha: .38, linerAlpha: .58, wing: .06, wingRise: .02,
+    lashes: 3, lashLength: .06, bag: .15, shimmer: false, gloss: false, cheekAlpha: .28, lipAlpha: .46, shadowLift: .65, lineWidth: .035 },
+  idol: { shadow: [231, 65, 139], liner: [75, 44, 63], brow: [116, 74, 79],
+    cheek: [247, 95, 146], lips: [223, 75, 134], shadowAlpha: .78,
+    browAlpha: .58, linerAlpha: .88, wing: .15, wingRise: .08,
+    lashes: 6, lashLength: .15, bag: .80, shimmer: true, gloss: true, cheekAlpha: .57, lipAlpha: .66, shadowLift: .84, lineWidth: .052 },
+  gyaru: { shadow: [91, 45, 35], liner: [14, 10, 16], brow: [81, 47, 38],
+    cheek: [201, 92, 72], lips: [181, 107, 92], shadowAlpha: .92,
+    browAlpha: .85, linerAlpha: 1, wing: .40, wingRise: .23,
+    lashes: 10, lashLength: .29, bag: .30, shimmer: false, gloss: true, cheekAlpha: .47, lipAlpha: .68, shadowLift: .95, lineWidth: .090 },
+  pien: { shadow: [211, 35, 79], liner: [85, 45, 67], brow: [118, 68, 80],
+    cheek: [241, 63, 114], lips: [209, 74, 126], shadowAlpha: .82,
+    browAlpha: .50, linerAlpha: .85, wing: .15, wingRise: -.17,
+    lashes: 6, lashLength: .13, bag: 1, shimmer: true, gloss: true, cheekAlpha: .68, lipAlpha: .64, shadowLift: .80, lineWidth: .050 },
+  korean: { shadow: [170, 104, 90], liner: [71, 52, 52], brow: [98, 81, 75],
+    cheek: [223, 120, 113], lips: [205, 55, 90], shadowAlpha: .61,
+    browAlpha: .69, linerAlpha: .76, wing: .14, wingRise: .03,
+    lashes: 5, lashLength: .10, bag: .62, shimmer: false, gloss: true, cheekAlpha: .36, lipAlpha: .79, shadowLift: .72, lineWidth: .043 },
+  y2k: { shadow: [123, 62, 237], liner: [61, 45, 116], brow: [113, 76, 109],
+    cheek: [216, 100, 194], lips: [174, 68, 157], shadowAlpha: .92,
+    browAlpha: .60, linerAlpha: .94, wing: .28, wingRise: .16,
+    lashes: 7, lashLength: .17, bag: .48, shimmer: true, gloss: true, cheekAlpha: .52, lipAlpha: .78, shadowLift: .95, lineWidth: .065 },
 };
 
 const rgba = ([r, g, b]: [number, number, number], a: number) =>
@@ -124,7 +129,7 @@ function drawEye(ctx: CanvasRenderingContext2D,face: Landmark[],w: number,h: num
   const opening = Math.max(...upper.map((pt,i)=>pt.y-lower[i].y));
   if (!Number.isFinite(browGap) || browGap < .11 || browGap > 1.15 || opening < -.025 || opening > .65) return;
   const clearance = clamp(browGap-Math.max(...upper.map(pt=>pt.y)),.025,.40);
-  const lift = clamp(clearance*.65,.025,.24);
+  const lift = clamp(clearance*p.shadowLift,.025,.34);
   ctx.save();
   ctx.transform(u.x,u.y,v.x,v.y,center.x,center.y);
   ctx.scale(eyeWidth,eyeWidth);
@@ -132,14 +137,14 @@ function drawEye(ctx: CanvasRenderingContext2D,face: Landmark[],w: number,h: num
   // Pigment starts exactly at the upper lid and fades toward the brow.
   const shadowTop = upper.map((pt,i)=>({x:pt.x,y:pt.y+lift*Math.sin(Math.PI*i/(upper.length-1))}));
   const gradient=ctx.createLinearGradient(0,0,0,Math.max(.09,Math.max(...shadowTop.map(pt=>pt.y))));
-  gradient.addColorStop(0,rgba(p.shadow,p.shadowAlpha*.42));
-  gradient.addColorStop(.42,rgba(p.shadow,p.shadowAlpha*.75));
+  gradient.addColorStop(0,rgba(p.shadow,p.shadowAlpha*.86));
+  gradient.addColorStop(.42,rgba(p.shadow,p.shadowAlpha*.94));
   gradient.addColorStop(1,rgba(p.shadow,0));
   ctx.fillStyle=gradient;
   fillPolygon(ctx,[...upper,...shadowTop.reverse()]);
   ctx.lineCap='round'; ctx.lineJoin='round';
   ctx.strokeStyle=rgba(p.liner,p.linerAlpha);
-  ctx.lineWidth=.012+p.linerAlpha*.025;
+  ctx.lineWidth=p.lineWidth;
   strokeContour(ctx,upper.map(pt=>({x:pt.x,y:pt.y+.008})));
   const tip=upper[upper.length-1];
   ctx.beginPath(); ctx.moveTo(tip.x,tip.y+.008);
@@ -153,30 +158,30 @@ function drawEye(ctx: CanvasRenderingContext2D,face: Landmark[],w: number,h: num
       const j=Math.min(upper.length-2,Math.floor(index));
       const root=lerp(upper[j],upper[j+1],index-j);
       const height=Math.min(clearance*.78,p.lashLength*(.62+.48*t));
-      ctx.strokeStyle=rgba(p.liner,Math.min(.82,p.linerAlpha*.74));
-      ctx.lineWidth=.009+p.lashLength*.013;
+      ctx.strokeStyle=rgba(p.liner,Math.min(1,p.linerAlpha*.95));
+      ctx.lineWidth=.012+p.lashLength*.036;
       ctx.beginPath();ctx.moveTo(root.x,root.y+.008);
       ctx.quadraticCurveTo(root.x+.025,root.y+height*.62,root.x+.02+.048*t,root.y+height);
       ctx.stroke();
     }
   }
   if(p.bag>0 && opening>.035){
-    const extent=clamp(clearance*.7,.045,.13);
+    const extent=clamp(clearance*.8,.045,.17);
     const bagEdge=lower.map((pt,i)=>({x:pt.x,y:pt.y-extent*Math.sin(Math.PI*i/(lower.length-1))}));
     const bottom=Math.min(...bagEdge.map(pt=>pt.y));
     const highlight=ctx.createLinearGradient(0,Math.min(...lower.map(pt=>pt.y)),0,bottom-.018);
-    highlight.addColorStop(0,rgba([255,246,245],p.bag*.24));
+    highlight.addColorStop(0,rgba([255,246,245],p.bag*.68));
     highlight.addColorStop(1,rgba([255,246,245],0));
     ctx.fillStyle=highlight;
     fillPolygon(ctx,[...lower,...bagEdge.slice().reverse()]);
-    ctx.strokeStyle=rgba(p.shadow,p.bag*.12);ctx.lineWidth=.009;
+    ctx.strokeStyle=rgba(p.shadow,p.bag*.36);ctx.lineWidth=.009;
     strokeContour(ctx,bagEdge.slice(1,-1));
   }
   if(p.shimmer && clearance>.07){
-    ctx.fillStyle='rgba(255,247,239,.40)';
+    ctx.fillStyle=rgba([255,247,239],.78*(p.strength??1));
     for(const i of [4,6]){
       const pt=upper[i];ctx.beginPath();
-      ctx.ellipse(pt.x,pt.y+lift*.47,.012,.009,0,0,Math.PI*2);ctx.fill();
+      ctx.ellipse(pt.x,pt.y+lift*.47,.022,.015,0,0,Math.PI*2);ctx.fill();
     }
   }
   ctx.restore();
@@ -191,9 +196,9 @@ function drawBrows(ctx: CanvasRenderingContext2D,face: Landmark[],w: number,h: n
     ctx.save();
     ctx.globalCompositeOperation='multiply';
     const gradient=ctx.createLinearGradient(top[0].x,top[0].y,top[top.length-1].x,top[top.length-1].y);
-    gradient.addColorStop(0,rgba(p.brow,p.browAlpha*.20));
-    gradient.addColorStop(.5,rgba(p.brow,p.browAlpha*.62));
-    gradient.addColorStop(1,rgba(p.brow,p.browAlpha*.46));
+    gradient.addColorStop(0,rgba(p.brow,p.browAlpha*.40));
+    gradient.addColorStop(.5,rgba(p.brow,p.browAlpha*.86));
+    gradient.addColorStop(1,rgba(p.brow,p.browAlpha*.72));
     ctx.fillStyle=gradient;
     fillPolygon(ctx,[...top,...bottom.reverse()]);
     ctx.restore();
@@ -228,11 +233,11 @@ function drawCheeks(ctx: CanvasRenderingContext2D,face: Landmark[],w: number,h: 
     const shift=style==='pien'?.046:style==='idol'?.027:0;
     const c=sub(center,mul(down,shift));
     const localSpan=length(sub(center,nose));
-    const rx=Math.min(faceWidth*(style==='pien'?.16:.145),localSpan*.52);
+    const rx=Math.min(faceWidth*(p.strength===undefined?.145:style==='pien'?.20:style==='idol'?.18:.16),localSpan*(p.strength===undefined?.52:.68));
     if(rx<2)continue;
     ctx.save();ctx.translate(c.x,c.y);ctx.rotate(angle);ctx.scale(1,.68);
     const g=ctx.createRadialGradient(0,0,rx*.05,0,0,rx);
-    g.addColorStop(0,rgba(p.cheek,amount));g.addColorStop(.55,rgba(p.cheek,amount*.45));g.addColorStop(1,rgba(p.cheek,0));
+    g.addColorStop(0,rgba(p.cheek,amount));g.addColorStop(.55,rgba(p.cheek,amount*(p.strength===undefined?.45:.65)));g.addColorStop(1,rgba(p.cheek,0));
     ctx.fillStyle=g;ctx.beginPath();ctx.arc(0,0,rx,0,Math.PI*2);ctx.fill();ctx.restore();
   }
 }
@@ -248,10 +253,10 @@ function drawLips(ctx: CanvasRenderingContext2D,face: Landmark[],w: number,h: nu
   // stay untouched, including in wide smiles. Clip gloss to the same ring.
   ctx.save();ctx.beginPath();append(ctx,outer,true);append(ctx,inner,true);ctx.clip('evenodd');
   const g=ctx.createLinearGradient(top.x,top.y,bottom.x,bottom.y);
-  g.addColorStop(0,rgba(p.lips,amount*(style==='korean'?.52:.76)));
+  g.addColorStop(0,rgba(p.lips,amount*(style==='korean'?.38:.88)));
   g.addColorStop(.42,rgba(p.lips,amount));
   g.addColorStop(.68,rgba(p.lips,amount));
-  g.addColorStop(1,rgba(p.lips,amount*.65));
+  g.addColorStop(1,rgba(p.lips,amount*(style==='korean'?.48:.83)));
   ctx.fillStyle=g;
   ctx.beginPath();append(ctx,outer,true);ctx.fill();
   if(p.gloss){
@@ -259,7 +264,7 @@ function drawLips(ctx: CanvasRenderingContext2D,face: Landmark[],w: number,h: nu
     const r=Math.max(.5,Math.min(span*.20,length(sub(bottom,locate(face,14,w,h)))*.65));
     ctx.save();ctx.translate(mid.x,mid.y);ctx.rotate(Math.atan2(b.y-a.y,b.x-a.x));ctx.scale(1,.33);
     const shine=ctx.createRadialGradient(0,0,0,0,0,r);
-    shine.addColorStop(0,'rgba(255,246,247,.27)');shine.addColorStop(1,'rgba(255,246,247,0)');
+    shine.addColorStop(0,rgba([255,246,247],.52*(p.strength??1)));shine.addColorStop(1,'rgba(255,246,247,0)');
     ctx.fillStyle=shine;ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.fill();ctx.restore();
   }
   ctx.restore();
@@ -268,18 +273,26 @@ function validFace(face: Landmark[],faceWidth: number,faceHeight: number): boole
   return face.length>=468 && faceWidth>=18 && faceHeight>=18 &&
     face.every(pt=>Number.isFinite(pt.x)&&Number.isFinite(pt.y));
 }
+export const DEFAULT_MAKEUP_STRENGTH = 70;
+export function normalizeMakeupStrength(value?: number): number {
+  return typeof value==='number' && Number.isFinite(value) ? clamp(value,0,100) : DEFAULT_MAKEUP_STRENGTH;
+}
 export function renderFaceMakeup(ctx: CanvasRenderingContext2D,face: Landmark[],w: number,h: number,
-  style: MakeupStyleId,faceWidth: number,faceHeight: number,lip=0,blush=0): void {
+  style: MakeupStyleId,faceWidth: number,faceHeight: number,lip=0,blush=0,strength=DEFAULT_MAKEUP_STRENGTH): void {
   if(!validFace(face,faceWidth,faceHeight))return;
   const base=COLORS[style];if(!base)return;
-  const p={...base,cheek:adaptiveColor(ctx,face,w,h,base.cheek),lips:adaptiveColor(ctx,face,w,h,base.lips)};
+  const factor=normalizeMakeupStrength(strength)/DEFAULT_MAKEUP_STRENGTH;
+  if(factor===0)return;
+  const p={...base,strength:factor, shadowAlpha:base.shadowAlpha*factor,
+    browAlpha:base.browAlpha*factor,linerAlpha:base.linerAlpha*factor,bag:base.bag*factor,
+    cheek:adaptiveColor(ctx,face,w,h,base.cheek),lips:adaptiveColor(ctx,face,w,h,base.lips)};
   ctx.save();clipFace(ctx,face,w,h);
   // Apply preset and slider pigment in ONE pass. Zero sliders still retain
   // the selected cosmetic style, as before; manual adjustments add intensity.
-  drawCheeks(ctx,face,w,h,faceWidth,p,style,(style==='pien'?.24:.13)+clamp(blush,0,100)*.0023);
+  drawCheeks(ctx,face,w,h,faceWidth,p,style,Math.min(.95,(p.cheekAlpha+clamp(blush,0,100)*.0023)*factor));
   drawBrows(ctx,face,w,h,p);
   for(const eye of EYES)drawEye(ctx,face,w,h,eye,p,faceWidth);
-  drawLips(ctx,face,w,h,p,style,.30+clamp(lip,0,100)*.0034);
+  drawLips(ctx,face,w,h,p,style,Math.min(.98,(p.lipAlpha+clamp(lip,0,100)*.0034)*factor));
   ctx.restore();
 }
 export function renderManualMakeup(ctx: CanvasRenderingContext2D,face: Landmark[],w: number,h: number,

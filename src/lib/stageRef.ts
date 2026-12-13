@@ -83,7 +83,7 @@ function allImagesReady(stage: Konva.Stage): boolean {
     // A cosmetics-only photo is a Canvas, not an HTMLImageElement; using the
     // two-argument signature incorrectly treats it as unprocessed and times out.
     const beautyKey = el.type === 'image'
-      ? beautySignature(el.beauty, el.beautyFaceOverrides, el.makeupStyle, el.makeupFaceStyles)
+      ? beautySignature(el.beauty, el.beautyFaceOverrides, el.makeupStyle, el.makeupFaceStyles, el.makeupStrength, el.makeupFaceStrengths)
       : 'none';
     if (beautyKey !== 'none') {
       // Reject a stale/pending beauty bitmap even when its old photo

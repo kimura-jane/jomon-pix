@@ -18,11 +18,13 @@ export function useBeautyPreview(
   faceOverrides?: Record<string, Partial<BeautySettings>>,
   makeupStyle?: MakeupStyleId,
   makeupFaceStyles?: Record<string, MakeupStyleId | 'none'>,
+  makeupStrength?: number,
+  makeupFaceStrengths?: Record<string, number>,
 ): {
   image: HTMLImageElement | HTMLCanvasElement | undefined;
   signature: string;
 } {
-  const signature = beautySignature(settings, faceOverrides, makeupStyle, makeupFaceStyles);
+  const signature = beautySignature(settings, faceOverrides, makeupStyle, makeupFaceStyles, makeupStrength, makeupFaceStrengths);
   const [ready, setReady] = useState<Preview | null>(null);
   const setResult = useBeautyStatus((state) => state.setResult);
   const comparing = useBeautyStatus((state) => state.comparingId === id);
@@ -45,7 +47,7 @@ export function useBeautyPreview(
     const timer = window.setTimeout(() => {
       void (async () => {
         try {
-          const output = await renderBeauty(original, settings ?? DEFAULT_BEAUTY, faceOverrides, makeupStyle, makeupFaceStyles);
+          const output = await renderBeauty(original, settings ?? DEFAULT_BEAUTY, faceOverrides, makeupStyle, makeupFaceStyles, makeupStrength, makeupFaceStrengths);
           if (cancelled) return;
           if (!output) {
             setReady({ source, signature, image: original });
