@@ -55,11 +55,20 @@ try {
         results.push({w,h,strength,ratio:contrast(data,w,h)/before,transparent});
       }
     }
-    return results;
+    // Exercise the HTMLImageElement path used by actual photos as well as
+    // CanvasImageSource fixtures, including a genuinely transparent PNG.
+    const transparent=canvas(321,241),tc=transparent.getContext('2d');
+    tc.fillStyle='#cc7744';tc.fillRect(0,0,160,241);
+    const image=new Image();image.src=transparent.toDataURL('image/png');await image.decode();
+    const output=canvas(321,241),out=output.getContext('2d');
+    drawMosaicEffect(out,image,321,241,mosaicTileSize(321,241,60),'blur');
+    const alpha=(x,y)=>out.getImageData(x,y,1,1).data[3];
+    return {results,alpha:[alpha(0,0),alpha(40,120),alpha(320,240),alpha(280,120)]};
   },renderer);
-  for(const r of blurResults){
+  assert.deepEqual(blurResults.alpha,[255,255,0,0],'True transparency must be preserved while opaque edges stay opaque');
+  for(const r of blurResults.results){
     assert(r.ratio<.25,'Portable blur must suppress high-frequency contrast: '+JSON.stringify(r));
-    assert.equal(r.transparent,0,'Opaque photo must remain opaque, including edges');
+    assert.equal(r.transparent,0,'Opaque photo must remain opaque, including edges: '+JSON.stringify(r));
   }
   console.log('Portable blur (filter unavailable), 3 resolutions, 2 strengths:',JSON.stringify(blurResults));
 
