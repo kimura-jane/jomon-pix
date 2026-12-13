@@ -1,3 +1,4 @@
+import { UiIcon } from './UiIcon';
 
 import { useEffect, useRef, useState } from 'react';
 import Konva from 'konva';
@@ -505,7 +506,7 @@ function FloatingLayers({
                     onLostPointerCapture={() => { reorder.current = null; setDropId(null); }}
                     style={{ position: 'absolute', left: 0, top: 0, width: 26, height: 44,
                       border: 0, borderRadius: 6, background: '#fff5fa', color: '#ab4382', fontSize: 20,
-                      touchAction: 'none', cursor: 'grab' }}>⠿</button>
+                      touchAction: 'none', cursor: 'grab' }}><UiIcon name="grip" size={18} /></button>
                   <button
                     type="button"
                     aria-label={lockLabel}
@@ -530,7 +531,7 @@ function FloatingLayers({
                       boxShadow: '0 1px 4px rgba(0,0,0,.08)',
                     }}
                   >
-                    {fixed || el.locked ? '🔒' : '🔓'}
+                    <UiIcon name={fixed || el.locked ? "lock" : "unlock"} size={18} />
                   </button>
                 </div>
               );
@@ -680,6 +681,11 @@ export function Editor({ layersOpen, onCloseLayers }: {
 
       if (width <= 0 || height <= 0) return;
 
+      // During a vertical sheet drag, CSS clips and recenters the existing
+      // stage. Do not repeatedly resize the Konva drawing buffers.
+      // A real width/orientation change still runs the normal calculation.
+      if (Math.abs(width - viewportRef.current.width) < .5 &&
+          element.closest('.app')?.querySelector('[data-panel-dragging]')) return;
       const availableWidth = Math.max(
         1,
         width - 12,
@@ -719,8 +725,12 @@ export function Editor({ layersOpen, onCloseLayers }: {
 
     const observer = new ResizeObserver(resize);
     observer.observe(element);
+    window.addEventListener('jomon-pix:panel-resize-end', resize);
 
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('jomon-pix:panel-resize-end', resize);
+    };
   }, [canvasWidth, canvasHeight]);
 
   // キャンバス比率変更時は全体表示に戻す

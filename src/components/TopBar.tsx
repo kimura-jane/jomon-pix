@@ -2,13 +2,14 @@ import { UiIcon } from './UiIcon';
 
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { getUiLanguage, onUiLanguageChange, setUiLanguage, translateUiText } from '../lib/uiLanguage';
+import { getUiLanguage, onUiLanguageChange, setUiLanguage, translateUiText, uiMessage } from '../lib/uiLanguage';
 import { flushAutosave, useAutosaveStatus, useEditor, type CanvasPreset } from '../store';
 import { exportBlob } from '../lib/stageRef';
 import { SaveModal } from './SaveModal';
 import { AppIconPicker } from './AppIconPicker';
 import { isNativeApp, shareNativeFile } from '../lib/nativeFileShare';
 import type { CanvasEl } from '../types';
+import { isMosaicEdit } from '../lib/mosaicEdit';
 import { SCENE_IDS, SOCIAL_IDS, type SceneId, type SocialId } from '../lib/scenePresets';
 
 type Artwork = {
@@ -228,6 +229,7 @@ function isCanvasElement(value: unknown): value is CanvasEl {
     case 'image':
       return (
         isImageSource(value.src) &&
+        (value.mosaicEdit === undefined || isMosaicEdit(value.mosaicEdit)) &&
         isFiniteNumber(value.width) && value.width > 0 &&
         isFiniteNumber(value.height) && value.height > 0 &&
         ['none', 'vivid', 'mono', 'sepia', 'soft', 'cool'].includes(
@@ -356,14 +358,39 @@ function parseBackup(raw: string): Artwork {
   };
 }
 
-function createBackupFile(): File {
+// Validate raster dimensions before allowing a backup to replace the project.
+async function validateMosaicImages(artwork: Artwork): Promise<void> {
+  const sizeOf = async (src: string) => {
+    const image = new Image();
+    image.src = src;
+    try { await image.decode(); }
+    catch { throw new Error('作品データの形式またはサイズが正しくありません。'); }
+    const w = image.naturalWidth, h = image.naturalHeight;
+    if (!w || !h || w > 10000 || h > 10000 || w*h > 10000000) throw new Error('作品データの形式またはサイズが正しくありません。');
+    return w + 'x' + h;
+  };
+  for (const el of artwork.elements) {
+    if (el.type !== 'image' || !el.mosaicEdit) continue;
+    const size = await sizeOf(el.src);
+    if (await sizeOf(el.mosaicEdit.baseSrc) !== size) throw new Error('作品データの形式またはサイズが正しくありません。');
+    for (const step of el.mosaicEdit.steps) {
+      if (step.foregroundMask && await sizeOf(step.foregroundMask) !== size) throw new Error('作品データの形式またはサイズが正しくありません。');
+    }
+  }
+}
+
+function createBackupFile(includeMosaicEdits = true): File {
   const state = useEditor.getState();
   const backup: Backup = {
     app: 'JOMON pix',
     formatVersion: 1,
     exportedAt: new Date().toISOString(),
     artwork: {
-      elements: state.elements,
+      elements: includeMosaicEdits ? state.elements : state.elements.map(element => {
+        if (element.type !== 'image') return element;
+        const { mosaicEdit: _omitted, ...flattened } = element;
+        return flattened;
+      }),
       bgColor: state.bgColor,
       sceneBackground: state.sceneBackground,
       socialTemplate: state.socialTemplate,
@@ -375,7 +402,7 @@ function createBackupFile(): File {
 
   return new File(
     [JSON.stringify(backup)],
-    `jomon-pix-work-${new Date().toISOString().slice(0, 10)}.json`,
+    `jomon-pix-work-${includeMosaicEdits ? '' : 'flattened-'}${new Date().toISOString().slice(0, 10)}.json`,
     { type: 'application/json' },
   );
 }
@@ -428,12 +455,14 @@ export function TopBar({ layersOpen, layersAvailable, onToggleLayers, onCloseLay
 
   // JSONには写真やスタンプのデータも含まれる。
   // iPhoneでは共有シートを優先し、非対応環境ではダウンロードする。
-  const exportWork = async () => {
+  const exportWork = async (includeMosaicEdits = true) => {
     if (workBusy) return;
+    if (includeMosaicEdits && useEditor.getState().elements.some(el => el.type === 'image' && !!el.mosaicEdit) &&
+        !window.confirm(uiMessage('加工前の写真も含まれます。他人に共有するとモザイクを解除できます。保存しますか？'))) return;
     setWorkBusy(true);
 
     try {
-      const file = createBackupFile();
+      const file = createBackupFile(includeMosaicEdits);
       if (isNativeApp()) {
         await shareNativeFile(file, file.name);
         return;
@@ -477,6 +506,7 @@ export function TopBar({ layersOpen, layersAvailable, onToggleLayers, onCloseLay
       }
 
       const artwork = parseBackup(await file.text());
+      await validateMosaicImages(artwork);
 
       const confirmed = window.confirm(
         uiLanguage === 'en'
@@ -536,7 +566,7 @@ export function TopBar({ layersOpen, layersAvailable, onToggleLayers, onCloseLay
 
   return (
     <header className="top">
-      {exportError && createPortal(<div className="ui-notice"><div role="alert">{exportError}</div><button type="button" aria-label={uiLanguage === 'en' ? 'Close' : '閉じる'} onClick={() => setExportError(null)}>×</button></div>, document.body)}
+      {exportError && createPortal(<div className="ui-notice"><div role="alert">{exportError}</div><button type="button" aria-label={uiLanguage === 'en' ? 'Close' : '閉じる'} onClick={() => setExportError(null)}><UiIcon name="close" /></button></div>, document.body)}
       <div className="brand">
         <span className="logo">JOMON PIX</span>
 
@@ -574,11 +604,7 @@ export function TopBar({ layersOpen, layersAvailable, onToggleLayers, onCloseLay
           title={layersOpen ? 'レイヤー一覧を閉じる' : 'レイヤー一覧を開く'}
           aria-expanded={layersOpen} aria-controls={layersOpen ? 'floating-layer-list' : undefined}
           disabled={!layersAvailable} onClick={onToggleLayers}>
-          <svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none"
-            stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-            <path d="m12 3 9 5-9 5-9-5 9-5Z" />
-            <path d="m3 12 9 5 9-5M3 16l9 5 9-5" />
-          </svg>
+          <UiIcon name="layers" size={23} />
         </button>
 
         <div className="bar-spacer" />
@@ -612,14 +638,14 @@ export function TopBar({ layersOpen, layersAvailable, onToggleLayers, onCloseLay
           ) : (
             <div style={{ marginTop: 6, fontSize: 11 }}>
               このまま画面を閉じると、変更内容が失われる可能性があります。
-              上の「画像保存」からPNG画像を書き出すか、📁から作品をバックアップしてください。
+              「画像保存」または「ファイル保存」で作品を保存してください。
               PNGは再編集用のバックアップではありません。
             </div>
           )}
         </div>
       )}
 
-      {blob && <SaveModal blob={blob} onClose={() => setBlob(null)} />}
+      {blob && createPortal(<SaveModal blob={blob} onClose={() => setBlob(null)} />, document.body)}
 
       {iconPickerOpen && createPortal(
         <AppIconPicker onClose={() => setIconPickerOpen(false)} language={uiLanguage} />,
@@ -652,10 +678,15 @@ export function TopBar({ layersOpen, layersAvailable, onToggleLayers, onCloseLay
             <h3>作品のバックアップ</h3>
 
             <button type="button" className="btn primary big"
-              disabled={workBusy} onClick={exportWork}>
+              disabled={workBusy} onClick={() => void exportWork()}>
               {workBusy ? '処理中…' : '作品をバックアップ'}
             </button>
 
+            {useEditor.getState().elements.some(el => el.type === 'image' && !!el.mosaicEdit) && (
+              <button type="button" className="btn big" disabled={workBusy} onClick={() => void exportWork(false)}>
+                モザイク再編集情報なしで保存
+              </button>
+            )}
             <button type="button" className="btn big"
               disabled={workBusy} onClick={() => importRef.current?.click()}>
               バックアップを読み込む
@@ -670,7 +701,7 @@ export function TopBar({ layersOpen, layersAvailable, onToggleLayers, onCloseLay
               }}
             />
 
-            <p className="hint">※復元すると今の作品が置き換わります。バックアップには写真も含まれます。</p>
+            <p className="hint">※復元すると今の作品が置き換わります。バックアップには加工前の写真も含まれます。</p>
 
             <button type="button" className="btn big ghost" disabled={workBusy}
               onClick={() => setWorkOpen(false)}>

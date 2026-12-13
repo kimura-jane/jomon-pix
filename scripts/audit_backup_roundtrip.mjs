@@ -82,7 +82,8 @@ try {
   // cannot change selection or editor state used by backup roundtrip checks.
   const policyPage = await browser.newPage({ viewport: { width: 390, height: 844 } });
   try {
-    await policyPage.goto(`http://127.0.0.1:${port}${base}`, { waitUntil: 'networkidle' });
+    await policyPage.goto(`http://127.0.0.1:${port}${base}`, { waitUntil: 'domcontentloaded' });
+    await policyPage.getByRole('button', { name: 'プライバシーポリシー' }).waitFor({ timeout: 30000 });
     const privacyResponse = await policyPage.request.get(
       `http://127.0.0.1:${port}${base}privacy-policy.html`,
     );
@@ -102,8 +103,8 @@ try {
   } finally {
     await policyPage.close();
   }
-  await page.goto(`http://127.0.0.1:${port}${base}`, { waitUntil: 'networkidle' });
-  await page.locator('.bottom-tools button').filter({hasText:'スタンプ'}).click();
+  await page.goto(`http://127.0.0.1:${port}${base}`, { waitUntil: 'domcontentloaded' });
+  await page.locator('.bottom-tools button').filter({hasText:'スタンプ'}).click({ timeout: 30000 });
   await browseStickers();
 
   for (const [category, name] of [
@@ -201,7 +202,7 @@ try {
   // Real user-facing vector stickers are encoded SVG data URLs with leading
   // whitespace. Both must survive backup and restore (on both asset bases).
   await page.getByRole('button', { name: '閉じる', exact: true }).click();
-  await page.locator('.bottom-tools button').filter({hasText:'スタンプ'}).click();
+  await page.locator('.bottom-tools button').filter({hasText:'スタンプ'}).click({ timeout: 30000 });
   await browseStickers();
   await page.getByRole('button', { name: 'サングラス', exact: true }).click();
   await page.getByRole('button', { name: '手動配置', exact: true }).click();

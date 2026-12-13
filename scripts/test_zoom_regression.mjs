@@ -5,7 +5,7 @@ import { chromium, webkit } from 'playwright';
 const engine = process.argv[2] || 'chromium';
 assert(['chromium', 'webkit'].includes(engine));
 const browser = await (engine === 'webkit' ? webkit : chromium).launch({
-  headless: true, ...(engine === 'chromium' ? { args: ['--no-sandbox'] } : {}),
+  headless: true, ...(engine === 'chromium' ? { args: ['--no-sandbox'], ...(process.env.CHROME_BIN ? {executablePath:process.env.CHROME_BIN} : {}) } : {}),
 });
 const context = await browser.newContext({
   viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true,
@@ -146,8 +146,17 @@ try {
   const moveGrip=async dy=>{
     const r=await grip.boundingBox();assert(r);
     await page.mouse.move(r.x+r.width/2,r.y+r.height/2);
+    const before = await geometry();
+    const beforePanel = await page.locator('.editor-panel').boundingBox();
     await page.mouse.down();
-    await page.mouse.move(r.x+r.width/2,r.y+r.height/2+dy,{steps:5});
+    await page.mouse.move(r.x+r.width/2,r.y+r.height/2+dy/2,{steps:3});
+    await settle();
+    const during = await geometry();
+    const duringPanel = await page.locator('.editor-panel').boundingBox();
+    assert(beforePanel && duringPanel);
+    assert(Math.abs(duringPanel.height-beforePanel.height)>10,'Panel must move BEFORE pointer release');
+    assert(Math.abs(during.card.w-before.card.w)<3,'Live drag must preserve actual photo scale');
+    await page.mouse.move(r.x+r.width/2,r.y+r.height/2+dy,{steps:3});
     await page.mouse.up();await settle();
   };
   // Open an actual editing tool from a fitted portrait photo. It must be
@@ -179,7 +188,22 @@ try {
   await page.locator('.editor-panel.panel-min').waitFor();
   await settle();checkBounds(await geometry(),'collapsed panel');
   await fitCheck('collapsed panel reset');
-  report.checks.push('Editing tool opens at 75% width; panel expansion preserves visible size; plus/minus remain monotonic');
+  report.checks.push('Editing tool opens at 75% width; live drag follows pointer before release; photo scale stays stable; plus/minus remain monotonic');
+  // Cancel a drag without changing the selected snap level.
+  const minBefore=await page.locator('.editor-panel').boundingBox();
+  const gripRect=await grip.boundingBox();
+  assert(gripRect&&minBefore);
+  await page.mouse.move(gripRect.x+gripRect.width/2,gripRect.y+gripRect.height/2);
+  await grip.evaluate(el=>el.addEventListener('pointerdown',e=>{el.dataset.testPointerId=String(e.pointerId);},{once:true}));
+  await page.mouse.down();
+  await page.mouse.move(gripRect.x+gripRect.width/2,gripRect.y+gripRect.height/2-55,{steps:4});
+  await settle();
+  const pointerId=Number(await grip.getAttribute('data-test-pointer-id'));
+  assert(Number.isFinite(pointerId));
+  await grip.dispatchEvent('pointercancel',{pointerId,pointerType:'mouse',isPrimary:true});
+  await page.mouse.up();await settle();
+  assert.equal(await page.locator('.editor-panel.panel-min').count(),1);
+  assert.equal(await page.locator('[data-panel-dragging]').count(),0,'Cancelled drag must clear live state');
   for(const viewport of [{width:375,height:667},{width:430,height:932},{width:844,height:390},{width:390,height:844}]) {
     await page.setViewportSize(viewport);await settle();await fitCheck('viewport '+viewport.width+'x'+viewport.height);
     await plus.click();await settle();checkBounds(await geometry(),'viewport zoom');

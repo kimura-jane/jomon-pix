@@ -1,3 +1,4 @@
+import { UiIcon } from './UiIcon';
 import { uiMessage } from '../lib/uiLanguage';
 
 import { useEffect, useMemo, useState } from 'react';
@@ -11,6 +12,7 @@ type Props = {
 export function SaveModal({ blob, onClose }: Props) {
   const [url, setUrl] = useState<string>();
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const native = isNativeApp();
 
   useEffect(() => {
@@ -40,6 +42,7 @@ export function SaveModal({ blob, onClose }: Props) {
   const share = async () => {
     if (saving) return;
     setSaving(true);
+    setSaveError(null);
     try {
       if (native) {
         await shareNativeFile(blob, file.name);
@@ -49,7 +52,7 @@ export function SaveModal({ blob, onClose }: Props) {
     } catch (e) {
       const message = e instanceof Error ? e.message : '';
       if (!/abort|cancel|dismiss/i.test(message)) {
-        alert(uiMessage('共有できませんでした。') +
+        setSaveError(uiMessage('共有できませんでした。') +
           (native ? uiMessage('もう一度お試しください。') : uiMessage('画像を長押しして保存してください。')));
       }
     } finally {
@@ -79,6 +82,9 @@ export function SaveModal({ blob, onClose }: Props) {
     >
       <div
         className="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label="画像保存"
         onClick={(e) => e.stopPropagation()}
         style={{
           maxHeight: 'calc(100dvh - 32px)',
@@ -91,7 +97,8 @@ export function SaveModal({ blob, onClose }: Props) {
             'max(18px, env(safe-area-inset-bottom))',
         }}
       >
-        <h3>できあがり！</h3>
+        <h3>画像保存</h3>
+        {saveError && <p className="ui-inline-error" role="alert">{saveError}</p>}
 
         {url && (
           <img
@@ -118,7 +125,7 @@ export function SaveModal({ blob, onClose }: Props) {
             disabled={saving}
             style={{ flexShrink: 0 }}
           >
-            {saving ? '準備中…' : '📷 写真に保存・共有'}
+            <UiIcon name="image" size={18} /> <span>{saving ? "準備中…" : "写真に保存・共有"}</span>
           </button>
         )}
 
@@ -131,7 +138,7 @@ export function SaveModal({ blob, onClose }: Props) {
             onClick={download}
             style={{ flexShrink: 0 }}
           >
-            ⬇ ファイルに保存
+            <UiIcon name="download" size={18} /> <span>ファイルに保存</span>
           </button>
         )}
 

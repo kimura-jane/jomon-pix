@@ -404,7 +404,8 @@ function trimHistory(states: Snapshot[], future = false): Snapshot[] {
       if (element.type !== 'image' && element.type !== 'sticker') continue;
       // Include AI hair retouch buffers in the undo memory budget.
       const sources = [element.src, ...(element.type === 'sticker'
-        ? [element.hairRetouch?.src] : [])];
+        ? [element.hairRetouch?.src] : [element.mosaicEdit?.baseSrc,
+          ...(element.mosaicEdit?.steps ?? []).map(step => step.foregroundMask)])];
       for (const src of sources) {
         if (!src?.startsWith('data:image/') || seen.has(src) || added.includes(src)) continue;
         added.push(src);
@@ -662,7 +663,18 @@ export const useEditor = create<S>()(
           commit(
             {
               elements: current.map((el) => {
-                if (el.id === id) return { ...el, ...patch } as CanvasEl;
+                if (el.id === id) {
+                  // Crop, smart erase and other destructive bitmap changes
+                  // establish a new base. Never restore an obsolete original
+                  // over such an edit. Global Undo still restores the snapshot.
+                  const next = { ...el, ...patch } as CanvasEl;
+                  if (el.type === 'image' && next.type === 'image' &&
+                      typeof patch.src === 'string' && patch.src !== el.src &&
+                      !Object.prototype.hasOwnProperty.call(patch, 'mosaicEdit')) {
+                    delete next.mosaicEdit;
+                  }
+                  return next;
+                }
                 if (isCrop && isPhotoAttachment(el) && el.parentImageId === id) {
                   return { ...el, x: el.x - childOffsetX, y: el.y - childOffsetY };
                 }

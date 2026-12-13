@@ -74,7 +74,7 @@ try {
   await waitFor((s) => s.elements.some((e) => e.id === id &&
     e.bubble?.tail === 'left'), 'Undo bubble setting before reload');
   await page.getByRole('button', { name: '画像保存', exact: true }).click();
-  await page.getByRole('heading', { name: 'できあがり！' }).waitFor({ timeout: 30000 });
+  await page.getByRole('heading', { name: '画像保存' }).waitFor({ timeout: 30000 });
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.locator('.bottom-tools button').filter({ hasText: '文字' }).click();
   await waitFor((state) => state.elements.some((item) =>
@@ -111,13 +111,13 @@ try {
   await designs.getByRole('button', { name: 'キウイ丸', exact: true }).click();
   await waitFor((s) => s.elements.some((e) => e.id === textId &&
     e.fontFamily === 'Kiwi Maru' && e.stroke === '#ff2fd0' && e.glow === '#ff2fd0'), 'font-only selection preserves decoration');
-  const deleteText = page.getByRole('button', { name: '🗑 文字を削除' });
+  const deleteText = page.getByRole('button', { name: '文字を削除' });
   await deleteText.waitFor();
   assert.equal(await deleteText.isEnabled(), true);
 
   // Confirm the English UI labels the same action appropriately.
   await page.locator('.lang-switch').click();
-  await page.getByRole('button', { name: '🗑 Delete Text' }).waitFor();
+  await page.getByRole('button', { name: 'Delete Text' }).waitFor();
   await page.locator('.lang-switch').click();
   await deleteText.click();
   await waitFor((state) => !state.elements.some((item) => item.id === textId) &&

@@ -62,7 +62,7 @@ try {
   const slim = page.getByRole('slider', { name: '脚を細く' });
   const length = page.getByRole('slider', { name: '脚を長く' });
   assert.equal(await slim.count(), 1);
-  assert.equal(await length.count(), 1);
+  assert.equal(await length.count(), 0, 'Only the selected slider is rendered');
   await slim.focus();
   await page.keyboard.press('End');
   const first = await waitSetting('legSlim');
@@ -91,6 +91,9 @@ try {
     await page.waitForTimeout(250);
     if (i === 199) throw new Error('Timed out clearing leg slimming before length check');
   }
+  await page.getByRole('group', {name:'調整項目'}).getByRole('button', {name:'脚を長く',exact:true}).click();
+  assert.equal(await slim.count(),0);
+  assert.equal(await length.count(),1);
   await length.focus();
   await page.keyboard.press('End');
   const second = await waitSetting('legLength');

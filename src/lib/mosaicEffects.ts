@@ -24,6 +24,106 @@ function canvas(width: number, height: number): HTMLCanvasElement {
   return element;
 }
 
+// Same relative strength at preview and export sizes. The persisted slider
+// remains 8..60 for compatibility; it maps to 1.5..6% of the shorter edge.
+export function mosaicTileSize(width: number, height: number, strength: number): number {
+  return Math.max(1, Math.min(width, height) * (.015 + (Math.max(8, Math.min(60, strength)) - 8) / 52 * .045));
+}
+
+// Safari/WKWebView need no CanvasRenderingContext2D.filter support.
+// Downsample before a separable-equivalent 3x3 kernel, twice, using
+// premultiplied alpha. Interpolate ONLY the processed low-resolution image.
+function drawPortableBlur(ctx: CanvasRenderingContext2D, source: CanvasImageSource,
+  width: number, height: number, tile: number): void {
+  const factor = Math.max(2, tile / 2);
+  // Read native pixels in strips, without browser image resampling. Both
+  // downsampling and upsampling then use clamped, premultiplied RGBA math.
+  // This avoids WebKit's interpolation at the transparent canvas boundary.
+  const sw = source instanceof HTMLImageElement ? source.naturalWidth :
+    source instanceof HTMLCanvasElement ? source.width : width;
+  const sh = source instanceof HTMLImageElement ? source.naturalHeight :
+    source instanceof HTMLCanvasElement ? source.height : height;
+  if (!sw || !sh) throw new Error('画像サイズを取得できません');
+  const w = Math.max(1, Math.min(sw, Math.ceil(width / factor)));
+  const h = Math.max(1, Math.min(sh, Math.ceil(height / factor)));
+  const bandHeight = Math.max(1, Math.min(64, Math.floor(262144 / sw)));
+  const band = canvas(sw, Math.min(sh, bandHeight));
+  const sample = band.getContext('2d', { willReadFrequently: true });
+  if (!sample) throw new Error('この端末で画像を加工できません');
+  let data = new Float32Array(w * h * 4);
+  const counts = new Uint32Array(w * h);
+  const xBins = new Uint32Array(sw);
+  for (let x = 0; x < sw; x++) xBins[x] = Math.min(w - 1, Math.floor(x * w / sw));
+  for (let top = 0; top < sh; top += bandHeight) {
+    const rows = Math.min(bandHeight, sh - top);
+    sample.clearRect(0, 0, sw, band.height);
+    sample.imageSmoothingEnabled = false;
+    sample.drawImage(source, 0, top, sw, rows, 0, 0, sw, rows);
+    const pixels = sample.getImageData(0, 0, sw, rows).data;
+    for (let y = 0; y < rows; y++) {
+      const row = Math.min(h - 1, Math.floor((top + y) * h / sh)) * w;
+      for (let x = 0; x < sw; x++) {
+        const i = (y * sw + x) * 4, cell = row + xBins[x], dst = cell * 4;
+        const alpha = pixels[i + 3] / 255;
+        data[dst] += pixels[i] * alpha;
+        data[dst + 1] += pixels[i + 1] * alpha;
+        data[dst + 2] += pixels[i + 2] * alpha;
+        data[dst + 3] += alpha;
+        counts[cell]++;
+      }
+    }
+  }
+  for (let i = 0; i < counts.length; i++) {
+    const count = counts[i];
+    if (!count) continue;
+    for (let c = 0; c < 4; c++) data[i * 4 + c] /= count;
+  }
+  const kernel = [1, 2, 1];
+  for (let pass = 0; pass < 2; pass++) {
+    const next = new Float32Array(data.length);
+    for (let y=0; y<h; y++) for (let x=0; x<w; x++) {
+      const dst=(y*w+x)*4;
+      for (let dy=-1; dy<=1; dy++) for (let dx=-1; dx<=1; dx++) {
+        const src=(Math.max(0,Math.min(h-1,y+dy))*w+Math.max(0,Math.min(w-1,x+dx)))*4;
+        const weight=kernel[dy+1]*kernel[dx+1]/16;
+        for(let channel=0;channel<4;channel++) next[dst+channel]+=data[src+channel]*weight;
+      }
+    }
+    data=next;
+  }
+  const left = new Uint32Array(width);
+  const right = new Uint32Array(width);
+  const mix = new Float32Array(width);
+  for (let x=0; x<width; x++) {
+    const pos = Math.max(0, Math.min(w-1, (x+.5)*w/width-.5));
+    left[x]=Math.floor(pos)*4;
+    right[x]=Math.min(w-1,Math.floor(pos)+1)*4;
+    mix[x]=pos-Math.floor(pos);
+  }
+  const outputRows = Math.max(1,Math.min(64,Math.floor(262144/width)));
+  // Write exact output pixels rather than asking WebKit to scale a canvas.
+  for(let top=0;top<height;top+=outputRows){
+    const rows=Math.min(outputRows,height-top);
+    const output=ctx.createImageData(width,rows);
+    for(let y=0;y<rows;y++){
+      const pos=Math.max(0,Math.min(h-1,(top+y+.5)*h/height-.5));
+      const y0=Math.floor(pos), y1=Math.min(h-1,y0+1), fy=pos-y0;
+      const r0=y0*w*4,r1=y1*w*4;
+      for(let x=0;x<width;x++){
+        const i=(y*width+x)*4, fx=mix[x];
+        const a=r0+left[x], b=r0+right[x], c=r1+left[x], d=r1+right[x];
+        const wa=(1-fx)*(1-fy), wb=fx*(1-fy), wc=(1-fx)*fy, wd=fx*fy;
+        const alpha=data[a+3]*wa+data[b+3]*wb+data[c+3]*wc+data[d+3]*wd;
+        output.data[i+3]=Math.round(alpha*255);
+        if(alpha>0) for(let channel=0;channel<3;channel++){
+          output.data[i+channel]=(data[a+channel]*wa+data[b+channel]*wb+data[c+channel]*wc+data[d+channel]*wd)/alpha;
+        }
+      }
+    }
+    ctx.putImageData(output,0,top);
+  }
+}
+
 function pathPolygon(
   ctx: CanvasRenderingContext2D,
   points: ReadonlyArray<readonly [number, number]>,
@@ -59,14 +159,9 @@ export function drawMosaicEffect(
       return;
     }
 
-    const tile = Math.max(4, Math.min(90, Math.round(size)));
+    const tile = Math.max(1, Math.round(size));
     if (effect === 'blur') {
-      // Draw from a slightly expanded source so the blurred canvas edges
-      // remain covered instead of revealing a sharp unprocessed strip.
-      const radius = Math.max(3, Math.min(60, Math.round(tile * 0.85)));
-      ctx.filter = 'blur(' + radius + 'px)';
-      ctx.drawImage(source, -radius, -radius, width + 2 * radius, height + 2 * radius);
-      ctx.filter = 'none';
+      drawPortableBlur(ctx, source, width, height, tile);
       return;
     }
 

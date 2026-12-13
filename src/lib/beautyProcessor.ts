@@ -1,6 +1,6 @@
 import type { BeautySettings } from '../types';
 import { renderLegBeauty } from './legProcessor';
-import { renderFaceMakeup } from './faceMakeup';
+import { renderFaceMakeup, renderManualMakeup } from './faceMakeup';
 import type { MakeupStyleId } from '../types';
 
 export type Landmark = { x: number; y: number };
@@ -330,7 +330,6 @@ const OVAL = [
   150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54,
   103, 67, 109,
 ];
-const LIPS = [61, 40, 37, 0, 267, 270, 291, 321, 314, 17, 84, 91];
 
 function ellipse(
   ctx: CanvasRenderingContext2D,
@@ -542,56 +541,6 @@ function skinCorrection(
   ctx.putImageData(src, 0, 0);
 }
 
-function makeup(canvas: HTMLCanvasElement, face: Landmark[], settings: BeautySettings, faceWidth: number): void {
-  if (!(settings.lip > 0 || settings.blush > 0)) return;
-  const w = canvas.width;
-  const h = canvas.height;
-  const ctx = ctx2d(canvas);
-  if (settings.blush > 0) {
-    const cheekPoints = [
-      [117, 101, 205],
-      [346, 330, 425],
-    ];
-    for (const ids of cheekPoints) {
-      const ps = ids.map((i) => point(face, i, w, h));
-      const x = ps.reduce((sum, p) => sum + p.x, 0) / ps.length;
-      const y = ps.reduce((sum, p) => sum + p.y, 0) / ps.length;
-      const radius = Math.max(5, faceWidth * 0.17);
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.scale(1.1, 0.67);
-      const gradient = ctx.createRadialGradient(0, 0, radius * 0.06, 0, 0, radius);
-      const opacity = (settings.blush / 100) * 0.23;
-      gradient.addColorStop(0, `rgba(234, 72, 113, ${opacity})`);
-      gradient.addColorStop(1, 'rgba(234, 72, 113, 0)');
-      ctx.fillStyle = gradient;
-      ellipse(ctx, 0, 0, radius, radius);
-      ctx.restore();
-    }
-  }
-  if (settings.lip > 0) {
-    const mask = makeCanvas(w, h);
-    const mx = ctx2d(mask);
-    mx.fillStyle = '#ffffff';
-    polygon(mx, face, LIPS, w, h);
-    const soft = makeCanvas(w, h);
-    const sx = ctx2d(soft);
-    sx.filter = `blur(${Math.max(1, faceWidth * 0.003)}px)`;
-    sx.drawImage(mask, 0, 0);
-    const data = ctx.getImageData(0, 0, w, h);
-    const alpha = sx.getImageData(0, 0, w, h).data;
-    const amount = settings.lip / 100 * 0.34;
-    for (let i = 0; i < data.data.length; i += 4) {
-      const a = alpha[i + 3] / 255 * amount;
-      if (a < 0.001 || data.data[i + 3] === 0) continue;
-      data.data[i] = data.data[i] * (1 - a) + 179 * a;
-      data.data[i + 1] = data.data[i + 1] * (1 - a) + 62 * a;
-      data.data[i + 2] = data.data[i + 2] * (1 - a) + 99 * a;
-    }
-    ctx.putImageData(data, 0, 0);
-  }
-}
-
 export type BeautyRender = {
   canvas: HTMLCanvasElement;
   faceCount: number;
@@ -648,8 +597,11 @@ export async function renderBeauty(
   let lengthApplied = false;
   let applied = false;
   let slimApplied = false;
-  // Apply face effects to original coordinates BEFORE any leg warp.
-  // The localized leg warp leaves the head area and face indices unchanged.
+  // Apply skin/pigment in the source landmark space, THEN deform the photo
+  // and makeup together with the same inverse-sampling warp. This prevents
+  // eye enlargement or slimming from shifting cosmetics off their features.
+  // Do all pigment passes before any warp to keep group-photo coordinates stable.
+  const warps: { face: Landmark[]; settings: BeautySettings; width: number; height: number }[] = [];
   for (const { face, index } of usableFaces) {
     const localSettings = { ...DEFAULT_BEAUTY, ...settings, ...faceOverrides?.[String(index)] };
     const localMakeup = makeupFaceStyles?.[String(index)] ?? makeupStyle;
@@ -663,13 +615,19 @@ export async function renderBeauty(
       (face[152].x - face[10].x) * w,
       (face[152].y - face[10].y) * h,
     );
-    reshape(canvas, face, localSettings, width, height);
     skinCorrection(canvas, face, localSettings, width);
-    makeup(canvas, face, localSettings, width);
     if (localMakeup && localMakeup !== 'none') {
-      renderFaceMakeup(ctx2d(canvas), face, w, h, localMakeup, width, height);
+      renderFaceMakeup(ctx2d(canvas), face, w, h, localMakeup, width, height,
+        localSettings.lip, localSettings.blush);
+    } else {
+      renderManualMakeup(ctx2d(canvas), face, w, h, width, height,
+        localSettings.lip, localSettings.blush);
     }
+    warps.push({ face, settings: localSettings, width, height });
     applied = true;
+  }
+  for (const warp of warps) {
+    reshape(canvas, warp.face, warp.settings, warp.width, warp.height);
   }
 
   if (needLeg) {

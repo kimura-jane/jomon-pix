@@ -88,11 +88,30 @@ export type BeautySettings = {
 };
 
 export type MakeupStyleId = 'natural' | 'idol' | 'gyaru' | 'pien' | 'korean' | 'y2k';
+export type MosaicMode = 'rectangle' | 'brush' | 'all' | 'background';
+export type MosaicPoint = { x: number; y: number };
+export type MosaicRegion = { start: MosaicPoint; end: MosaicPoint };
+export type MosaicStroke = { points: MosaicPoint[]; size: number };
+export type MosaicStep = {
+  mode: MosaicMode;
+  effect: import('./lib/mosaicEffects').MosaicEffect;
+  tileSize: number;
+  brushPercent: number;
+  region: MosaicRegion | null;
+  strokes: MosaicStroke[];
+  // Alpha-only subject mask for background edits: replay never needs AI/network.
+  foregroundMask?: string;
+};
+export type MosaicEdit = { baseSrc: string; steps: MosaicStep[] };
+
 export type ImageEl = Base & {
   type: 'image';
   // 写真内の座標で保存。画像の移動・変形に追従する。
   drawings?: ImageStroke[];
   src: string;
+  // src is always the flattened, privacy-safe edited bitmap. The original
+  // and recipes exist only in editable local projects / JSON backups.
+  mosaicEdit?: MosaicEdit;
   width: number;
   height: number;
   filter: FilterPreset;

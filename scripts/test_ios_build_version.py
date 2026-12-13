@@ -21,6 +21,20 @@ assert spec and spec.loader
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 
+# Live ASC lookup itself is exercised only in the signed Codemagic workflow.
+from choose_ios_build_number import choose
+assert choose('22', '21') == 23
+assert choose('23', '25') == 26
+assert choose('42', '23') == 43
+assert choose('0', '0') == 23
+for invalid in ('', 'YES', '-1', 'None', '1.2', '999999999'):
+    try:
+        choose(invalid, '22')
+    except ValueError:
+        pass
+    else:
+        raise AssertionError(f'Accepted invalid/exhausted build number: {invalid!r}')
+
 
 def clone_ios_files(root: Path) -> None:
     project = "ios/App/App.xcodeproj/project.pbxproj"

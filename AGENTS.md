@@ -40,3 +40,11 @@
 
 ## 参考
 - [Anthropic frontend-design](https://github.com/anthropics/skills/blob/main/skills/frontend-design/SKILL.md)：製品固有の設計判断、文字組み、装飾の抑制、事前設計と自己批評の考え方を参考に、独自の共通方針として整理したもの。
+
+## 6. 2026-12-12 共通開発ルールの適用
+- 相談・レビューだけの依頼では変更しない。目的・完了条件・維持する仕様を先に定める。
+- Autoresearch の考え方を参考に、同一入力・同一条件で仮説ごとに比較し、速度は複数回測定する。品質が悪化する変更を採用しない。Superpowers / gstack / Addy Osmani Agent Skills を参考に、再現・失敗テスト・小さな変更・回帰検証・差分レビューを行う。
+- Playwright と axe-core の検証で、実操作・画像の描画結果・画面・コンソール・操作の完了状態を確認する。テストの合否基準を緩めて通さない。
+- JOMON PIX 固有の完了条件: 写真の端末内処理と既存データ互換を維持し、メイクの目・口へのはみ出し、加工中のちらつき、連続操作、保存の正確性、拡大とレイヤー移動を確認する。処理中の旧プレビューは同じ写真に限定し、PNG出力には使用しない。
+- リリース前に変更対象のコミット、バージョン/ビルド、対象配布先、検証結果と未検証点、戻し方を記録する。実装・CI・実機・本番反映を区別する。外部スキルの一括導入や未確認スクリプトの実行は行わない。
+- 参考: [Autoresearch](https://github.com/uditgoenka/autoresearch), [Superpowers](https://github.com/obra/superpowers), [gstack](https://github.com/garrytan/gstack), [Agent Skills](https://github.com/addyosmani/agent-skills), [Playwright MCP](https://github.com/microsoft/playwright-mcp), [Vercel Agent Skills](https://github.com/vercel-labs/agent-skills)。動画・3D向けの手法はこの写真編集アプリには一律導入しない。

@@ -7,6 +7,9 @@ on:
       - scripts/audit_beauty_ui.mjs
       - .github/workflows/audit-beauty-ui.yml
       - src/lib/beautyProcessor.ts
+      - src/lib/faceMakeup.ts
+      - scripts/test_makeup_geometry.mjs
+      - scripts/audit_makeup_variants.mjs
       - src/components/BeautyPanel.tsx
       - src/lib/makeupPresets.ts
       - scripts/audit_makeup_presets.mjs
@@ -17,6 +20,9 @@ on:
       - scripts/audit_beauty_ui.mjs
       - .github/workflows/audit-beauty-ui.yml
       - src/lib/beautyProcessor.ts
+      - src/lib/faceMakeup.ts
+      - scripts/test_makeup_geometry.mjs
+      - scripts/audit_makeup_variants.mjs
       - src/components/BeautyPanel.tsx
       - src/lib/makeupPresets.ts
       - scripts/audit_makeup_presets.mjs
@@ -59,12 +65,18 @@ jobs:
             if curl -fsS http://127.0.0.1:4173/jomon-pix/ >/dev/null; then break; fi
             sleep 2
           done
+          node scripts/test_makeup_geometry.mjs
           node scripts/audit_beauty_ui.mjs
           node scripts/audit_makeup_presets.mjs
+          node scripts/audit_makeup_variants.mjs
       - name: Upload QA results without committing to main
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: beauty-chromium-qa
-          path: docs/audit/beauty-smoke-results.json
+          path: |
+            docs/audit/beauty-smoke-results.json
+            docs/audit/beauty-visuals/
+            docs/audit/makeup-geometry-metrics.json
+            docs/audit/makeup-variant-metrics.json
           if-no-files-found: warn

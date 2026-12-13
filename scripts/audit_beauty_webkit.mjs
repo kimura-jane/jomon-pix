@@ -63,7 +63,7 @@ try {
   results.firstPreviewMs = Date.now() - start;
   results.steps.push('local FaceLandmarker initialized on WebKit');
   await page.getByRole('button', { name: '画像保存', exact: true }).click();
-  await page.getByRole('heading', { name: 'できあがり！' }).waitFor({ timeout: 45000 });
+  await page.getByRole('heading', { name: '画像保存' }).waitFor({ timeout: 45000 });
   await page.waitForFunction(() => {
     const img = document.querySelector('img[alt="完成画像"]');
     return img instanceof HTMLImageElement && img.naturalWidth >= 600;
