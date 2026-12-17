@@ -109,6 +109,9 @@ export type ImageEl = Base & {
   // 写真内の座標で保存。画像の移動・変形に追従する。
   drawings?: ImageStroke[];
   src: string;
+  // Original photo pixel dimensions (before local working-image resize).
+  sourceWidth?: number;
+  sourceHeight?: number;
   // src is always the flattened, privacy-safe edited bitmap. The original
   // and recipes exist only in editable local projects / JSON backups.
   mosaicEdit?: MosaicEdit;

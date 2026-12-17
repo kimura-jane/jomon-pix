@@ -5,14 +5,13 @@ import type { CanvasEl, Patch, PenStyle, Tab, Tool } from './types';
 import { isPhotoAttachment, toCanvasWorld, toPhotoLocal } from './lib/photoAttachments';
 import { isHairSticker } from './lib/hairStickers';
 import type { SceneId, SocialId } from './lib/scenePresets';
+import { CANVAS_SIZES, photoCanvasSize, type Size } from './lib/canvasSizes';
 
 export const newId = () =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
     : Math.random().toString(36).slice(2) + Date.now().toString(36);
 
-// Keep 'photo' for previously saved projects and JSON backups, but it is
-// no longer offered in the canvas-size picker.
 export type CanvasPreset = 'square' | '4:5' | '9:16' | '16:9' | 'photo' | 'custom';
 
 export type CanvasCrop = {
@@ -20,13 +19,6 @@ export type CanvasCrop = {
   y: number;
   width: number;
   height: number;
-};
-
-const CANVAS_SIZES = {
-  square: { width: 800, height: 800 },
-  '4:5': { width: 800, height: 1000 },
-  '9:16': { width: 900, height: 1600 },
-  '16:9': { width: 1600, height: 900 },
 };
 
 type Pen = {
@@ -59,6 +51,7 @@ type S = Snapshot & {
 
   add: (el: CanvasEl) => void;
   addMany: (items: CanvasEl[]) => void;
+  addPhotos: (items: CanvasEl[], resize?: { preset: CanvasPreset; size: Size }) => void;
   setBeautyGlasses: (photoId: string, indices: number[], stickers: import('./types').StickerEl[]) => void;
   setHairSticker: (sticker: import('./types').StickerEl) => boolean;
   update: (id: string, patch: Patch) => void;
@@ -520,6 +513,28 @@ export const useEditor = create<S>()(
           if (last.type !== 'line') set({ selectedId: last.id });
         },
 
+        addPhotos: (items, resize) => {
+          if (!items.length) return;
+          const state = get();
+          let elements = state.elements;
+          if (resize) {
+            const { width, height } = resize.size;
+            const scale = Math.min(width / state.canvasWidth, height / state.canvasHeight);
+            const dx = (width - state.canvasWidth * scale) / 2;
+            const dy = (height - state.canvasHeight * scale) / 2;
+            elements = elements.map(el =>
+              isPhotoAttachment(el) && el.parentImageId
+                ? el
+                : { ...el, x: el.x * scale + dx, y: el.y * scale + dy,
+                    scaleX: el.scaleX * scale, scaleY: el.scaleY * scale });
+            commit({ elements: [...elements, ...items], canvasPreset: resize.preset,
+              canvasWidth: width, canvasHeight: height });
+          } else {
+            commit({ elements: [...elements, ...items] });
+          }
+          set({ selectedId: items[items.length - 1].id });
+        },
+
         // Add, replace or remove Beauty sunglasses for the selected faces
         // in a single Undo step. Only sunglasses created from Beauty are touched;
         // manually placed stickers and face decorations are never modified.
@@ -855,9 +870,27 @@ export const useEditor = create<S>()(
               return false;
             }
 
-            width = 800;
-            height = Math.round(width * photo.height / photo.width);
-            height = Math.max(200, Math.min(3200, height));
+            const radians = photo.rotation * Math.PI / 180;
+            const cos = Math.cos(radians), sin = Math.sin(radians);
+            const w = photo.width * photo.scaleX, h = photo.height * photo.scaleY;
+            const corners = [[0, 0], [w, 0], [0, h], [w, h]].map(([x, y]) => ({
+              x: photo.x + x * cos - y * sin, y: photo.y + x * sin + y * cos,
+            }));
+            const minX = Math.min(...corners.map(p => p.x)), maxX = Math.max(...corners.map(p => p.x));
+            const minY = Math.min(...corners.map(p => p.y)), maxY = Math.max(...corners.map(p => p.y));
+            if (maxX <= minX || maxY <= minY) return false;
+            ({ width, height } = photoCanvasSize(maxX - minX, maxY - minY));
+            const scale = Math.min(width / (maxX - minX), height / (maxY - minY));
+            const dx = (width - (maxX - minX) * scale) / 2 - minX * scale;
+            const dy = (height - (maxY - minY) * scale) / 2 - minY * scale;
+            if (state.canvasPreset === preset && state.canvasWidth === width &&
+                state.canvasHeight === height && Math.abs(scale - 1) < .001 &&
+                Math.abs(dx) < .01 && Math.abs(dy) < .01) return true;
+            commit({ canvasPreset: preset, canvasWidth: width, canvasHeight: height,
+              elements: state.elements.map(el => isPhotoAttachment(el) && el.parentImageId
+                ? el : { ...el, x: el.x * scale + dx, y: el.y * scale + dy,
+                    scaleX: el.scaleX * scale, scaleY: el.scaleY * scale }) });
+            return true;
           } else {
             width = CANVAS_SIZES[preset].width;
             height = CANVAS_SIZES[preset].height;

@@ -1,5 +1,6 @@
 
-import { useEditor, newId } from '../store';
+import { useEditor, newId, type CanvasPreset } from '../store';
+import { CANVAS_SIZES, photoCanvasSize } from './canvasSizes';
 import type { TextEl, SpeechBubbleStyle } from '../types';
 import type { LibrarySticker } from './stickers';
 import { findAttachmentPhoto } from './photoAttachments';
@@ -15,13 +16,15 @@ const base = () => ({
 });
 
 // 写真を縮小して自動保存できるデータURLに変換
-function fileToDataURL(
+export function prepareImageFromFile(
   file: File,
   max = 1400,
 ): Promise<{
   src: string;
   w: number;
   h: number;
+  sourceWidth: number;
+  sourceHeight: number;
 }> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
@@ -66,7 +69,7 @@ function fileToDataURL(
           0.85,
         );
 
-        resolve({ src, w, h });
+        resolve({ src, w, h, sourceWidth: img.naturalWidth, sourceHeight: img.naturalHeight });
       } catch (error) {
         reject(error);
       } finally {
@@ -83,23 +86,34 @@ function fileToDataURL(
   });
 }
 
-// 写真を追加
-export async function addImageFromFile(file: File) {
-  const { src, w, h } = await fileToDataURL(file);
+export type PreparedPhoto = Awaited<ReturnType<typeof prepareImageFromFile>>;
+export type PhotoImportPreset = Exclude<CanvasPreset, 'custom'> | 'current';
 
-  const r = Math.min(
-    1,
-    500 / Math.max(w, h),
-  );
-
-  useEditor.getState().add({
-    ...base(),
-    type: 'image',
-    src,
-    width: w * r,
-    height: h * r,
-    filter: 'none',
+// The first photo fills the chosen canvas without stretching or manual scaling.
+// Subsequent photos are placed as separate layers, without hiding existing work.
+export function addPreparedPhotos(photos: PreparedPhoto[], preset: PhotoImportPreset) {
+  if (!photos.length) return;
+  const editor = useEditor.getState();
+  const first = photos[0];
+  const size = preset === 'current'
+    ? { width: editor.canvasWidth, height: editor.canvasHeight }
+    : preset === 'photo' ? photoCanvasSize(first.w, first.h) : CANVAS_SIZES[preset];
+  const items = photos.map((photo, index) => {
+    const fill = !editor.elements.length && index === 0 && preset !== 'current';
+    const r = fill
+      ? Math.min(size.width / photo.w, size.height / photo.h)
+      : Math.min(1, 500 / Math.max(photo.w, photo.h), size.width / photo.w, size.height / photo.h);
+    const width = photo.w * r, height = photo.h * r;
+    return {
+      ...base(), type: 'image' as const, src: photo.src, width, height,
+      sourceWidth: photo.sourceWidth, sourceHeight: photo.sourceHeight,
+      // Keep the existing layer-add behavior for the current-canvas choice.
+      x: fill ? (size.width - width) / 2 : Math.max(0, Math.min(150, size.width - width)),
+      y: fill ? (size.height - height) / 2 : Math.max(0, Math.min(150, size.height - height)),
+      filter: 'none' as const,
+    };
   });
+  editor.addPhotos(items, preset === 'current' ? undefined : { preset, size });
 }
 
 // 通常スタンプの初期サイズと「標準」ボタンの共通基準。

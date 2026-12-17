@@ -1,16 +1,42 @@
 import { UiIcon } from './UiIcon';
 import { uiMessage } from '../lib/uiLanguage';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { sizeText, type Size } from '../lib/canvasSizes';
+import type { ExportOption } from '../lib/stageRef';
 import { isNativeApp, shareNativeFile } from '../lib/nativeFileShare';
 
 type Props = {
-  blob: Blob;
+  initialBlob: Blob;
+  options: ExportOption[];
+  initial: ExportOption;
+  onResize: (size: Size) => Promise<Blob>;
   onClose: () => void;
 };
 
-export function SaveModal({ blob, onClose }: Props) {
-  const [url, setUrl] = useState<string>();
+export function SaveModal({ initialBlob, options, initial, onResize, onClose }: Props) {
+  const [blob, setBlob] = useState(initialBlob);
+  const [choice, setChoice] = useState(initial);
+  const [resizing, setResizing] = useState(false);
+  const resizeLock = useRef(false);
+  const changeSize = async (option: ExportOption) => {
+    if (resizeLock.current || saving || choice.id === option.id) return;
+    resizeLock.current = true;
+    setResizing(true);
+    setSaveError(null);
+    try {
+      const next = await onResize(option.size);
+      setBlob(next);
+      setChoice(option);
+    } catch {
+      setSaveError(uiMessage('画像の作成に失敗しました'));
+    } finally {
+      resizeLock.current = false;
+      setResizing(false);
+    }
+  };
+  const [preview, setPreview] = useState<{ blob: Blob; url: string }>();
+  const url = preview?.blob === blob ? preview.url : undefined;
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const native = isNativeApp();
@@ -18,7 +44,7 @@ export function SaveModal({ blob, onClose }: Props) {
   useEffect(() => {
     const u = URL.createObjectURL(blob);
 
-    setUrl(u);
+    setPreview({ blob, url: u });
 
     return () => URL.revokeObjectURL(u);
   }, [blob]);
@@ -40,7 +66,7 @@ export function SaveModal({ blob, onClose }: Props) {
   );
 
   const share = async () => {
-    if (saving) return;
+    if (saving || resizeLock.current || !url) return;
     setSaving(true);
     setSaveError(null);
     try {
@@ -61,7 +87,7 @@ export function SaveModal({ blob, onClose }: Props) {
   };
 
   const download = () => {
-    if (!url) return;
+    if (!url || resizeLock.current) return;
 
     const a = document.createElement('a');
     a.href = url;
@@ -75,7 +101,7 @@ export function SaveModal({ blob, onClose }: Props) {
   return (
     <div
       className="modal-bg"
-      onClick={onClose}
+      onClick={() => { if (!resizing && !saving) onClose(); }}
       style={{
         overflowY: 'auto',
       }}
@@ -109,7 +135,7 @@ export function SaveModal({ blob, onClose }: Props) {
               width: 'auto',
               height: 'auto',
               maxWidth: '100%',
-              maxHeight: 'min(38dvh, 380px)',
+              maxHeight: 'min(28dvh, 300px)',
               objectFit: 'contain',
               alignSelf: 'center',
               flexShrink: 0,
@@ -117,12 +143,32 @@ export function SaveModal({ blob, onClose }: Props) {
           />
         )}
 
+        <div className="size-choice-list" role="group" aria-label="保存サイズ">
+          {options.filter(option => option.id === 'photo' || option.id === 'current').map(option => (
+            <button type="button" key={option.id} className="btn big"
+              aria-pressed={choice.id === option.id} disabled={resizing || saving}
+              onClick={() => void changeSize(option)}>
+              <span>{option.label}</span><small>{sizeText(option.size)}</small>
+            </button>
+          ))}
+          <div className="size-choice-grid">
+            {options.filter(option => option.id !== 'photo' && option.id !== 'current').map(option => (
+              <button type="button" key={option.id} className="btn"
+                aria-pressed={choice.id === option.id} disabled={resizing || saving}
+                onClick={() => void changeSize(option)}>
+                <span>{option.label}</span><small>{sizeText(option.size)}</small>
+              </button>
+            ))}
+          </div>
+        </div>
+        {resizing && <p role="status" className="hint">プレビューを作成中…</p>}
+
         {canShare && (
           <button
             type="button"
             className="btn primary big"
             onClick={share}
-            disabled={saving}
+            disabled={saving || resizing || !url}
             style={{ flexShrink: 0 }}
           >
             <UiIcon name="image" size={18} /> <span>{saving ? "準備中…" : "写真に保存・共有"}</span>
@@ -136,6 +182,7 @@ export function SaveModal({ blob, onClose }: Props) {
             type="button"
             className="btn big"
             onClick={download}
+            disabled={resizing || saving || !url}
             style={{ flexShrink: 0 }}
           >
             <UiIcon name="download" size={18} /> <span>ファイルに保存</span>
@@ -146,6 +193,7 @@ export function SaveModal({ blob, onClose }: Props) {
           type="button"
           className="btn big ghost"
           onClick={onClose}
+          disabled={resizing || saving}
           style={{ flexShrink: 0 }}
         >
           閉じる

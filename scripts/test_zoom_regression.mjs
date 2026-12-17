@@ -115,6 +115,7 @@ try {
   await page.locator('input[type=file][accept="image/*"]').first().setInputFiles({
     name:'zoom-regression.png',mimeType:'image/png',buffer:Buffer.from(data,'base64'),
   });
+  await page.getByRole('dialog', { name: '写真を追加するサイズ' }).getByRole('button', { name: /^現在のキャンバス/ }).click();
   const initial=await waitSaved(s=>s.elements.some(e=>e.type==='image'),'image');
   const geometryOfArt = s => s.elements.map(e=>({id:e.id,x:e.x,y:e.y,rotation:e.rotation,
     scaleX:e.scaleX,scaleY:e.scaleY,width:e.width,height:e.height,src:e.src,drawings:e.drawings}));

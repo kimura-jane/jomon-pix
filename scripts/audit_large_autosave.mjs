@@ -86,6 +86,7 @@ try {
   const buffer = Buffer.from(photo.split(',')[1], 'base64');
   await page.locator('input[type="file"][accept="image/*"]').first()
     .setInputFiles({ name: 'large-test.png', mimeType: 'image/png', buffer });
+  await page.getByRole('dialog', { name: '写真を追加するサイズ' }).getByRole('button', { name: /^現在のキャンバス/ }).click();
   const raw = await waitForSaved(page,
     (value) => (photoInDB(value)?.src.length ?? 0) > 5 * 1024 * 1024);
   const storedPhoto = photoInDB(raw);

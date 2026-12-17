@@ -82,6 +82,7 @@ try {
   await page.locator('.bar button.tab').filter({ hasText: 'ホーム' }).click();
   await page.locator('input[type="file"][accept="image/*"]').first()
     .setInputFiles('/tmp/face-deco-portrait.jpg');
+  await page.getByRole('dialog', { name: '写真を追加するサイズ' }).getByRole('button', { name: /^現在のキャンバス/ }).click();
   await page.locator('.bottom-tools button').filter({hasText:'スタンプ'}).click();
 
   assert.equal(await page.getByRole('button', { name: /セットを自動配置/ }).count(), 0);
@@ -142,6 +143,7 @@ try {
     mimeType: 'image/png',
     buffer: Buffer.from(data.split(',')[1], 'base64'),
   });
+  await page.getByRole('dialog', { name: '写真を追加するサイズ' }).getByRole('button', { name: /^現在のキャンバス/ }).click();
   await page.locator('.bottom-tools button').filter({hasText:'スタンプ'}).click();
   await page.getByRole('button', { name: '左から2人目', exact: true })
     .waitFor({ timeout: 65000 });
@@ -214,6 +216,7 @@ try {
     mimeType: 'image/jpeg',
     buffer: Buffer.from(groupData.split(',')[1], 'base64'),
   });
+  await page.getByRole('dialog', { name: '写真を追加するサイズ' }).getByRole('button', { name: /^現在のキャンバス/ }).click();
   await page.locator('.bottom-tools button').filter({hasText:'スタンプ'}).click();
   await page.getByRole('status').filter({
     hasText: /顔を(?:[3-9]|10)人認識しました/,

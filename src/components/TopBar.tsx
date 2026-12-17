@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { getUiLanguage, onUiLanguageChange, setUiLanguage, translateUiText, uiMessage } from '../lib/uiLanguage';
 import { flushAutosave, useAutosaveStatus, useEditor, type CanvasPreset } from '../store';
-import { exportBlob } from '../lib/stageRef';
+import { exportBlob, getExportOptions, type ExportOption } from '../lib/stageRef';
 import { SaveModal } from './SaveModal';
 import { AppIconPicker } from './AppIconPicker';
 import { isNativeApp, shareNativeFile } from '../lib/nativeFileShare';
@@ -229,6 +229,8 @@ function isCanvasElement(value: unknown): value is CanvasEl {
     case 'image':
       return (
         isImageSource(value.src) &&
+        (value.sourceWidth === undefined || (isFiniteNumber(value.sourceWidth) && Number.isInteger(value.sourceWidth) && value.sourceWidth > 0 && value.sourceWidth <= 100000)) &&
+        (value.sourceHeight === undefined || (isFiniteNumber(value.sourceHeight) && Number.isInteger(value.sourceHeight) && value.sourceHeight > 0 && value.sourceHeight <= 100000)) &&
         (value.mosaicEdit === undefined || isMosaicEdit(value.mosaicEdit)) &&
         isFiniteNumber(value.width) && value.width > 0 &&
         isFiniteNumber(value.height) && value.height > 0 &&
@@ -422,7 +424,7 @@ export function TopBar({ layersOpen, layersAvailable, onToggleLayers, onCloseLay
   const autosaveStatus = useAutosaveStatus((state) => state.status);
   const autosaveError = useAutosaveStatus((state) => state.errorMessage);
 
-  const [blob, setBlob] = useState<Blob | null>(null);
+  const [savedImage, setSavedImage] = useState<{ blob: Blob; options: ExportOption[]; initial: ExportOption } | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [workOpen, setWorkOpen] = useState(false);
@@ -440,14 +442,15 @@ export function TopBar({ layersOpen, layersAvailable, onToggleLayers, onCloseLay
 
   const save = async () => {
     if (busy) return;
+    const { options, initial } = getExportOptions();
     select(null);
     setBusy(true);
-    setBlob(null);
+    setSavedImage(null);
     setExportError(null);
 
     try {
       await new Promise<void>((resolve) => setTimeout(resolve, 50));
-      setBlob(await exportBlob());
+      setSavedImage({ blob: await exportBlob(initial.size), options, initial });
     } catch (error) {
       setExportError(uiLanguage === 'en' ? translateUiText(error instanceof Error ? error.message : '画像の作成に失敗しました') : (error instanceof Error ? error.message : '画像の作成に失敗しました'));
     } finally {
@@ -647,7 +650,8 @@ export function TopBar({ layersOpen, layersAvailable, onToggleLayers, onCloseLay
         </div>
       )}
 
-      {blob && createPortal(<SaveModal blob={blob} onClose={() => setBlob(null)} />, document.body)}
+      {savedImage && createPortal(<SaveModal initialBlob={savedImage.blob} options={savedImage.options}
+        initial={savedImage.initial} onResize={size => exportBlob(size)} onClose={() => setSavedImage(null)} />, document.body)}
 
       {iconPickerOpen && createPortal(
         <AppIconPicker onClose={() => setIconPickerOpen(false)} language={uiLanguage} />,
