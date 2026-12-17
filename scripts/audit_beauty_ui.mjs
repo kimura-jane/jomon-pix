@@ -53,6 +53,7 @@ try {
   await page.goto('http://127.0.0.1:4173/jomon-pix/', { waitUntil: 'domcontentloaded' });
   await page.locator('input[type="file"][accept="image/*"]').first()
     .setInputFiles('/tmp/beauty-portrait.jpg');
+  await page.getByRole('dialog', { name: '写真を追加するサイズ' }).getByRole('button', { name: /^現在のキャンバス/ }).click();
   await page.waitForTimeout(450);
   await page.locator('.bottom-tools button').filter({hasText:'加工'}).click();
   await page.locator('.extra-tool-grid button').filter({hasText:'ビューティー'}).click();
@@ -249,6 +250,7 @@ try {
     mimeType: 'image/png',
     buffer: Buffer.from(twoFaceDataUrl.split(',')[1], 'base64'),
   });
+  await page.getByRole('dialog', { name: '写真を追加するサイズ' }).getByRole('button', { name: /^現在のキャンバス/ }).click();
   await page.waitForTimeout(350);
   await page.locator('.bottom-tools button').filter({hasText:'加工'}).click();
   await page.locator('.extra-tool-grid button').filter({hasText:'ビューティー'}).click();
@@ -285,6 +287,7 @@ try {
     mimeType: 'image/png',
     buffer: Buffer.from(groupImage.split(',')[1], 'base64'),
   });
+  await page.getByRole('dialog', { name: '写真を追加するサイズ' }).getByRole('button', { name: /^現在のキャンバス/ }).click();
   await page.locator('.bottom-tools button').filter({hasText:'加工'}).click();
   await page.locator('.extra-tool-grid button').filter({hasText:'ビューティー'}).click();
   await page.getByRole('group', { name: '調整項目' }).getByRole('button', { name: '美肌', exact: true }).click();

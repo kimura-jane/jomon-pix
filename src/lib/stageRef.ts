@@ -3,6 +3,7 @@ import type Konva from 'konva';
 import { useEditor } from '../store';
 import { sceneSrc } from './scenePresets';
 import { beautySignature } from './beautyProcessor';
+import { limitExportSize, OUTPUT_SIZES, SIZE_LABELS, type Size, type FixedCanvasPreset } from './canvasSizes';
 
 export const CANVAS_W = 800;
 export const CANVAS_H = 800;
@@ -153,8 +154,54 @@ function nextPaint(): Promise<void> {
   });
 }
 
+export type ExportOption = {
+  id: 'current' | 'photo' | FixedCanvasPreset;
+  label: string;
+  size: Size;
+};
+
+export function getExportOptions() {
+  const state = useEditor.getState();
+  const photos = state.elements.filter(el => el.type === 'image' && !el.hidden);
+  const photo = photos.find(el => el.id === state.selectedId) ?? photos[0];
+  const current = limitExportSize(state.canvasWidth * 2, state.canvasHeight * 2);
+  const options: ExportOption[] = [{ id: 'current', label: '現在のサイズ', size: current }];
+  if (photo?.type === 'image') {
+    // Older projects don't contain original pixel dimensions. Use their
+    // actual retained bitmap rather than claiming to know the lost originals.
+    const group = stageRef.current?.findOne('#' + photo.id);
+    const bitmap = (group?.getClassName() === 'Group'
+      ? (group as Konva.Group).findOne('Image') : undefined) as Konva.Image | undefined;
+    const image = bitmap?.image();
+    const storedWidth = image instanceof HTMLImageElement ? image.naturalWidth
+      : image instanceof HTMLCanvasElement ? image.width : photo.width;
+    const storedHeight = image instanceof HTMLImageElement ? image.naturalHeight
+      : image instanceof HTMLCanvasElement ? image.height : photo.height;
+    const valid = (value: number | undefined): value is number =>
+      typeof value === 'number' && Number.isFinite(value) && value > 0;
+    const original = valid(photo.sourceWidth) && valid(photo.sourceHeight);
+    const width = original ? photo.sourceWidth! : storedWidth;
+    const height = original ? photo.sourceHeight! : storedHeight;
+    if (valid(width) && valid(height)) {
+      const size = limitExportSize(width, height);
+      options.unshift({ id: 'photo', label: original && size.width === width && size.height === height
+        ? '元画像サイズ' : '写真に合わせる', size });
+    }
+  }
+  for (const preset of Object.keys(OUTPUT_SIZES) as FixedCanvasPreset[]) {
+    options.push({ id: preset, label: SIZE_LABELS[preset], size: OUTPUT_SIZES[preset] });
+  }
+  // A new photo-fit project exports at the source pixel dimensions by default,
+  // while collages and fixed-ratio projects retain their existing export size.
+  const photoOption = options.find(option => option.id === 'photo');
+  const initial = state.canvasPreset === 'photo' && photos.length === 1 && photoOption &&
+    Math.abs(photoOption.size.width / photoOption.size.height /
+      (state.canvasWidth / state.canvasHeight) - 1) < .01 ? photoOption : options.find(option => option.id === 'current')!;
+  return { options, initial };
+}
+
 // 完成画像をPNG Blobとして書き出す。
-export async function exportBlob(): Promise<Blob> {
+export async function exportBlob(requestedSize?: Size): Promise<Blob> {
   const stage = stageRef.current;
 
   if (!stage) {
@@ -164,6 +211,8 @@ export async function exportBlob(): Promise<Blob> {
   }
 
   const scale = stage.scaleX();
+  const { canvasWidth, canvasHeight, bgColor } = useEditor.getState();
+  const size = requestedSize ?? limitExportSize(canvasWidth * 2, canvasHeight * 2);
 
   if (
     !Number.isFinite(scale) ||
@@ -186,7 +235,9 @@ export async function exportBlob(): Promise<Blob> {
 
   if (
     stageRef.current !== stage ||
-    !allImagesReady(stage)
+    !allImagesReady(stage) ||
+    useEditor.getState().canvasWidth !== canvasWidth ||
+    useEditor.getState().canvasHeight !== canvasHeight
   ) {
     throw new Error(
       '画像の状態が変更されました。もう一度保存してください。',
@@ -201,10 +252,28 @@ export async function exportBlob(): Promise<Blob> {
     transformer?.hide();
     stage.draw();
 
-    const result = await stage.toBlob({
-      pixelRatio: 2 / scale,
-      mimeType: 'image/png',
-    });
+    // Render the edited stage, not the original image; never remove mosaic
+    // or other edits. Different aspect ratios keep all content without stretching.
+    const ratio = Math.max(Math.min(size.width / canvasWidth, size.height / canvasHeight),
+      1.001 / Math.min(canvasWidth, canvasHeight));
+    const rendered = stage.toCanvas({ pixelRatio: ratio / scale });
+    let output = rendered;
+    if (rendered.width !== size.width || rendered.height !== size.height) {
+      output = document.createElement('canvas');
+      output.width = size.width;
+      output.height = size.height;
+      const ctx = output.getContext('2d');
+      if (!ctx) throw new Error('PNG canvas unavailable');
+      ctx.fillStyle = bgColor;
+      ctx.fillRect(0, 0, output.width, output.height);
+      const fit = Math.min(output.width / rendered.width, output.height / rendered.height);
+      const w = Math.round(rendered.width * fit), h = Math.round(rendered.height * fit);
+      ctx.drawImage(rendered, Math.round((output.width - w) / 2),
+        Math.round((output.height - h) / 2), w, h);
+      rendered.width = rendered.height = 1;
+    }
+    const result = await new Promise<Blob | null>(resolve => output.toBlob(resolve, 'image/png'));
+    output.width = output.height = 1;
 
     if (
       !(result instanceof Blob) ||

@@ -47,6 +47,7 @@ try {
   await page.locator('input[type="file"][accept="image/*"]').first().setInputFiles({
     name: 'pose-model.png', mimeType: 'image/png', buffer: photo,
   });
+  await page.getByRole('dialog', { name: '写真を追加するサイズ' }).getByRole('button', { name: /^現在のキャンバス/ }).click();
   await page.locator('.bottom-tools button').filter({hasText:'加工'}).click();
   await page.locator('.extra-tool-grid button').filter({hasText:'ビューティー'}).click();
   // Autosave is asynchronous and IndexedDB may not have committed yet.

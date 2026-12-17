@@ -31,6 +31,7 @@ try{
         return c.toDataURL('image/png').split(',')[1];
       },{portrait,variant});
       await page.locator('input[type=file][accept="image/*"]').first().setInputFiles({name:variant.name+'.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+      await page.getByRole('dialog', { name: '写真を追加するサイズ' }).getByRole('button', { name: /^現在のキャンバス/ }).click();
       await page.locator('.bottom-tools button').filter({hasText:'加工'}).click();
       await page.locator('.extra-tool-grid button').filter({hasText:'ビューティー'}).click();
       await page.locator('.beauty-compare-bar').getByRole('button',{name:'メイク',exact:true}).click();

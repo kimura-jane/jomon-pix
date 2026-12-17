@@ -65,6 +65,7 @@ try {
     mimeType: 'image/png',
     buffer: Buffer.from(source.split(',')[1], 'base64'),
   });
+  await page.getByRole('dialog', { name: '写真を追加するサイズ' }).getByRole('button', { name: /^現在のキャンバス/ }).click();
   const original = (await waitSaved((state) =>
     state.elements.some((item) => item.type === 'image'))).elements
     .find((item) => item.type === 'image').src;

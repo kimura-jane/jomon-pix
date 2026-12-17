@@ -39,8 +39,8 @@ try {
   assert(wide && near(wide.width / wide.height, 16 / 9, 0.02),
     '16:9 must change the visible canvas shape, not just the label');
   assert.equal(await landscape.count(), 1);
-  assert.equal(await page.getByRole('button', { name: '写真に合わせる' }).count(), 0);
-  report.checks.push('16:9 is selectable, old photo-fit choice is gone');
+  assert.equal(await page.getByRole('button', { name: '写真に合わせる', exact: true }).isDisabled(), true);
+  report.checks.push('16:9 is selectable; photo-fit is disabled until a photo exists');
 
   await portrait.click();
   await page.getByText('900 × 1600 px').waitFor();
@@ -67,6 +67,7 @@ try {
       mimeType: 'image/png',
       buffer: Buffer.from(photoData.split(',')[1], 'base64'),
     });
+  await page.getByRole('dialog', { name: '写真を追加するサイズ' }).getByRole('button', { name: /^現在のキャンバス/ }).click();
   // Keep each photo and attached sticker independently movable/fixable.
   // This test uses persistent IndexedDB state rather than UI toast messages.
   const saved = async () => page.evaluate(async () => {

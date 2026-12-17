@@ -59,6 +59,7 @@ try {
     name: 'two-people.png', mimeType: 'image/png',
     buffer: Buffer.from(photo.split(',')[1], 'base64'),
   });
+  await page.getByRole('dialog', { name: '写真を追加するサイズ' }).getByRole('button', { name: /^現在のキャンバス/ }).click();
   await page.locator('.bottom-tools button').filter({hasText:'加工'}).click();
   await page.locator('.extra-tool-grid button').filter({hasText:'ビューティー'}).click();
   await page.getByRole('group', { name: 'ビューティーの加工対象' }).waitFor();

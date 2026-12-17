@@ -19,6 +19,7 @@ try {
   await page.locator('input[type="file"][accept="image/*"]').first().setInputFiles({
     name: 'sample-photo.png', mimeType: 'image/png', buffer: dummyImage,
   });
+  await page.getByRole('dialog', { name: '写真を追加するサイズ' }).getByRole('button', { name: /^現在のキャンバス/ }).click();
   await page.waitForTimeout(600);
   await page.getByRole('button', { name: /フレーム/ }).first().click();
   await page.getByRole('button', { name: /富士山/ }).click();
