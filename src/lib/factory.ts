@@ -1,6 +1,6 @@
 
 import { useEditor, newId, type CanvasPreset } from '../store';
-import { CANVAS_SIZES, photoCanvasSize } from './canvasSizes';
+import { CANVAS_SIZES, photoCanvasSize, fitScale, type FitMode } from './canvasSizes';
 import type { TextEl, SpeechBubbleStyle } from '../types';
 import type { LibrarySticker } from './stickers';
 import { findAttachmentPhoto } from './photoAttachments';
@@ -91,7 +91,7 @@ export type PhotoImportPreset = Exclude<CanvasPreset, 'custom'> | 'current';
 
 // The first photo fills the chosen canvas without stretching or manual scaling.
 // Subsequent photos are placed as separate layers, without hiding existing work.
-export function addPreparedPhotos(photos: PreparedPhoto[], preset: PhotoImportPreset) {
+export function addPreparedPhotos(photos: PreparedPhoto[], preset: PhotoImportPreset, mode: FitMode = 'contain') {
   if (!photos.length) return;
   const editor = useEditor.getState();
   const first = photos[0];
@@ -99,15 +99,16 @@ export function addPreparedPhotos(photos: PreparedPhoto[], preset: PhotoImportPr
     ? { width: editor.canvasWidth, height: editor.canvasHeight }
     : preset === 'photo' ? photoCanvasSize(first.w, first.h) : CANVAS_SIZES[preset];
   const items = photos.map((photo, index) => {
-    const fill = !editor.elements.length && index === 0 && preset !== 'current';
+    const fill = !editor.elements.length && index === 0;
     const r = fill
-      ? Math.min(size.width / photo.w, size.height / photo.h)
+      ? fitScale({ width: photo.w, height: photo.h }, size, mode)
       : Math.min(1, 500 / Math.max(photo.w, photo.h), size.width / photo.w, size.height / photo.h);
     const width = photo.w * r, height = photo.h * r;
     return {
       ...base(), type: 'image' as const, src: photo.src, width, height,
       sourceWidth: photo.sourceWidth, sourceHeight: photo.sourceHeight,
-      // Keep the existing layer-add behavior for the current-canvas choice.
+      // The first photo is centered even when keeping the current canvas. Existing
+      // collages retain the separate-layer placement behavior.
       x: fill ? (size.width - width) / 2 : Math.max(0, Math.min(150, size.width - width)),
       y: fill ? (size.height - height) / 2 : Math.max(0, Math.min(150, size.height - height)),
       filter: 'none' as const,

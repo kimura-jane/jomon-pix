@@ -651,7 +651,7 @@ export function TopBar({ layersOpen, layersAvailable, onToggleLayers, onCloseLay
       )}
 
       {savedImage && createPortal(<SaveModal initialBlob={savedImage.blob} options={savedImage.options}
-        initial={savedImage.initial} onResize={size => exportBlob(size)} onClose={() => setSavedImage(null)} />, document.body)}
+        initial={savedImage.initial} onResize={(size, mode) => exportBlob(size, mode)} onClose={() => setSavedImage(null)} />, document.body)}
 
       {iconPickerOpen && createPortal(
         <AppIconPicker onClose={() => setIconPickerOpen(false)} language={uiLanguage} />,

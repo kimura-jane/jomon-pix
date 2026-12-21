@@ -3,7 +3,7 @@ import type Konva from 'konva';
 import { useEditor } from '../store';
 import { sceneSrc } from './scenePresets';
 import { beautySignature } from './beautyProcessor';
-import { limitExportSize, OUTPUT_SIZES, SIZE_LABELS, type Size, type FixedCanvasPreset } from './canvasSizes';
+import { limitExportSize, OUTPUT_SIZES, SIZE_LABELS, fitScale, type ArtBounds, type FitMode, type Size, type FixedCanvasPreset } from './canvasSizes';
 
 export const CANVAS_W = 800;
 export const CANVAS_H = 800;
@@ -154,6 +154,32 @@ function nextPaint(): Promise<void> {
   });
 }
 
+// Konva already knows the real bounds of rotated photos, strokes, attached
+// stickers and styled text. Use them rather than guessing text dimensions.
+export function getCanvasArtBounds(): ArtBounds | undefined {
+  const stage = stageRef.current;
+  if (!stage) return;
+  const state = useEditor.getState();
+  const roots = state.elements.filter(el => !el.hidden &&
+    !((el.type === 'text' || el.type === 'sticker') && el.parentImageId &&
+      state.elements.some(parent => parent.id === el.parentImageId && parent.type === 'image')));
+  if (!roots.length) return;
+  const rects: ArtBounds[] = [];
+  for (const el of roots) {
+    const node = stage.findOne('#' + el.id);
+    if (!node) return;
+    const rect = node.getClientRect({ relativeTo: stage });
+    if (![rect.x, rect.y, rect.width, rect.height].every(Number.isFinite)) return;
+    if (rect.width > 0 && rect.height > 0) rects.push(rect);
+  }
+  if (!rects.length) return;
+  const x = Math.min(...rects.map(rect => rect.x));
+  const y = Math.min(...rects.map(rect => rect.y));
+  const width = Math.max(...rects.map(rect => rect.x + rect.width)) - x;
+  const height = Math.max(...rects.map(rect => rect.y + rect.height)) - y;
+  if (width > 0 && height > 0) return { x, y, width, height };
+}
+
 export type ExportOption = {
   id: 'current' | 'photo' | FixedCanvasPreset;
   label: string;
@@ -201,7 +227,7 @@ export function getExportOptions() {
 }
 
 // 完成画像をPNG Blobとして書き出す。
-export async function exportBlob(requestedSize?: Size): Promise<Blob> {
+export async function exportBlob(requestedSize?: Size, mode: FitMode = 'contain'): Promise<Blob> {
   const stage = stageRef.current;
 
   if (!stage) {
@@ -253,10 +279,20 @@ export async function exportBlob(requestedSize?: Size): Promise<Blob> {
     stage.draw();
 
     // Render the edited stage, not the original image; never remove mosaic
-    // or other edits. Different aspect ratios keep all content without stretching.
-    const ratio = Math.max(Math.min(size.width / canvasWidth, size.height / canvasHeight),
+    // or other edits. Fit keeps the full canvas; Fill explicitly crops its center.
+    const ratio = Math.max(fitScale({ width: canvasWidth, height: canvasHeight }, size, mode),
       1.001 / Math.min(canvasWidth, canvasHeight));
-    const rendered = stage.toCanvas({ pixelRatio: ratio / scale });
+    // For full-bleed output render only the centered crop, not a potentially
+    // huge intermediate bitmap. All coordinates are in stage-display pixels.
+    const cropWidth = Math.min(canvasWidth, size.width / ratio);
+    const cropHeight = Math.min(canvasHeight, size.height / ratio);
+    const rendered = stage.toCanvas(mode === 'cover' ? {
+      x: (canvasWidth - cropWidth) * scale / 2,
+      y: (canvasHeight - cropHeight) * scale / 2,
+      width: cropWidth * scale,
+      height: cropHeight * scale,
+      pixelRatio: ratio / scale,
+    } : { pixelRatio: ratio / scale });
     let output = rendered;
     if (rendered.width !== size.width || rendered.height !== size.height) {
       output = document.createElement('canvas');
@@ -266,7 +302,7 @@ export async function exportBlob(requestedSize?: Size): Promise<Blob> {
       if (!ctx) throw new Error('PNG canvas unavailable');
       ctx.fillStyle = bgColor;
       ctx.fillRect(0, 0, output.width, output.height);
-      const fit = Math.min(output.width / rendered.width, output.height / rendered.height);
+      const fit = fitScale({ width: rendered.width, height: rendered.height }, size, mode);
       const w = Math.round(rendered.width * fit), h = Math.round(rendered.height * fit);
       ctx.drawImage(rendered, Math.round((output.width - w) / 2),
         Math.round((output.height - h) / 2), w, h);

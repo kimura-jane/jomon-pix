@@ -454,36 +454,35 @@ textarea.input { width: 100%; border: 0; border-radius: 14px; padding: 10px 12px
 .mosaic-draft-actions .chip { display: flex; align-items: center; justify-content: center; gap: 4px; flex: 1; min-width: 0; min-height: 44px; font-size: 12px; padding: 4px 6px; }
 .mosaic-saved-actions { margin-top: 6px; }
 
-/* The same compact size choices are used when opening and saving photos. */
-.photo-size-modal {
-  max-height: calc(100dvh - 32px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
+/* Flat photo sizing sheet: actual preview, aspect ratios and one accent. */
+.size-sheet-bg .size-sheet {
+  width: 100%; max-width: 440px; padding: 16px; gap: 10px; border-radius: 14px;
+  max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain;
+  background: #fff; color: #242424; box-sizing: border-box;
 }
-.photo-size-modal .btn.primary { background: #b32978; }
-.photo-size-preview {
-  display: block;
-  max-width: 100%;
-  max-height: min(24dvh, 220px);
-  object-fit: contain;
-  align-self: center;
-}
-.size-choice-list { display: grid; gap: 8px; }
-.size-choice-list > button {
-  display: flex; justify-content: space-between; align-items: center;
-  gap: 8px; text-align: left; min-height: 48px;
-}
-.size-choice-list small { font-size: 11px; font-weight: 500; white-space: nowrap; }
-.size-choice-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
-.size-choice-grid button {
-  min-width: 0; min-height: 48px; display: flex; flex-direction: column;
-  align-items: center; justify-content: center; gap: 2px;
-  font-size: 14px;
-}
-.size-choice-list button[aria-pressed="true"] {
-  border-color: #b94e94;
-  box-shadow: inset 0 0 0 1px #b94e94;
-}
-@media (max-width: 350px) {
-  .size-choice-list small { white-space: normal; text-align: right; }
+.size-sheet h3 { font-size: 17px; font-weight: 600; margin: 0; text-align: center; }
+.size-sheet .preview { border-radius: 0; }
+.size-sheet .btn.primary { background: #b32978; box-shadow: none; }
+.photo-size-preview { display: block; max-width: 100%; max-height: min(24dvh, 220px); object-fit: contain; align-self: center; }
+.size-current-dimensions { text-align: center; font-size: 12px; color: #6a6a6a; font-variant-numeric: tabular-nums; }
+.size-fit-switch { display: flex; border-bottom: 1px solid #dedede; }
+.size-fit-switch button { flex: 1; min-height: 44px; background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: #666; font-size: 14px; }
+.size-fit-switch button[aria-pressed="true"] { color: #b32978; border-bottom-color: #b32978; font-weight: 600; }
+.size-choice-list { display: grid; gap: 0; }
+.size-row { display: flex; justify-content: space-between; align-items: center; text-align: left; min-height: 48px; padding: 7px 4px; gap: 8px; color: inherit; background: transparent; border: 0; border-bottom: 1px solid #ececec; border-radius: 0; font-size: 14px; font-weight: 500; }
+.size-row small { font-size: 12px; font-weight: 400; color: #666; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.size-row[aria-pressed="true"] { color: #b32978; font-weight: 600; }
+.size-choice-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); padding-top: 8px; gap: 2px; }
+.size-ratio { min-width: 0; min-height: 72px; padding: 4px 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #444; background: none; border: 0; border-radius: 6px; font-size: 13px; }
+.ratio-icon-slot { height: 42px; display: grid; place-items: center; }
+.ratio-icon { display: block; border: 1.5px solid #898989; border-radius: 2px; overflow: hidden; background: #f1f1f1; }
+.ratio-icon img { display: block; width: 100%; height: 100%; }
+.size-ratio[aria-pressed="true"] { color: #b32978; font-weight: 600; background: #f9edf4; }
+.size-ratio[aria-pressed="true"] .ratio-icon { border-color: #b32978; }
+.size-sheet button:disabled { opacity: .55; }
+.size-sheet button:focus-visible { outline: 2px solid #b32978; outline-offset: -2px; }
+.size-dismiss { color: #555; border: 0; background: transparent; min-height: 44px; font-size: 14px; }
+@media (max-width: 600px) {
+  .modal-bg.size-sheet-bg { align-items: flex-end; padding: 0; }
+  .size-sheet-bg .size-sheet { max-width: none; border-radius: 14px 14px 0 0; max-height: calc(100dvh - 12px); padding-bottom: max(14px, env(safe-area-inset-bottom)); }
 }

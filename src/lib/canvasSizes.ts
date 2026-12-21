@@ -1,4 +1,12 @@
 export type Size = { width: number; height: number };
+export type FitMode = 'contain' | 'cover';
+export type ArtBounds = Size & { x: number; y: number };
+
+export function fitScale(source: Size, target: Size, mode: FitMode = 'contain'): number {
+  return (mode === 'cover' ? Math.max : Math.min)(
+    target.width / source.width, target.height / source.height);
+}
+
 export type FixedCanvasPreset = 'square' | '4:5' | '9:16' | '16:9';
 
 export const CANVAS_SIZES: Record<FixedCanvasPreset, Size> = {

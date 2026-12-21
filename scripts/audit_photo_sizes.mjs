@@ -106,6 +106,19 @@ try {
   await selectSize(/^9:16/,1080,1920);
   await selectSize(/^16:9/,1920,1080);
   await selectSize(/^正方形/,1080,1080);
+  const contained = await inspect(preview);
+  assert(colorNear(contained.corner, [255,246,251]), 'Fit must preserve the full image with margins');
+  const oldSrc = await preview.getAttribute('src');
+  await save.getByRole('button', {name:'余白なし',exact:true}).click();
+  await page.waitForFunction(old => {
+    const img = document.querySelector('img[alt="完成画像"]');
+    return img?.complete && img.naturalWidth === 1080 && img.src !== old;
+  }, oldSrc);
+  const covered = await inspect(preview);
+  assert.deepEqual([covered.w,covered.h], [1080,1080]);
+  assert(colorNear(covered.corner,[22,78,164]), 'Fill must crop margins: '+JSON.stringify(covered));
+  assert(colorNear(covered.center,[232,56,56]));
+  assert.equal(await save.getByRole('button',{name:'余白なし',exact:true}).getAttribute('aria-pressed'),'true');
   await save.screenshot({path: '/tmp/jomon-save-size-'+name+'.png'});
   const [download] = await Promise.all([
     page.waitForEvent('download'), save.getByRole('button',{name:'ファイルに保存', exact:true}).click(),
@@ -136,8 +149,37 @@ try {
   await page.getByRole('button',{name:'戻す',exact:true}).click();
   const undone = await waitSaved(s => s.elements.length === 0);
   assert.equal(undone.canvasPreset,'9:16');
+  modal = await upload(1600,900);
+  await modal.getByRole('button',{name:/^現在のキャンバス/}).click();
+  const current = await waitSaved(s => s.elements.length === 1);
+  const fitted = current.elements[0];
+  assert(near(fitted.width,900) && near(fitted.height,506.25));
+  assert(near(fitted.x,0) && near(fitted.y,(1600-506.25)/2));
+  // Changing the canvas uses actual art bounds, not the old empty margins.
+  await page.getByRole('button',{name:'キャンバス設定',exact:true}).click();
+  await page.getByRole('button',{name:/16:9/}).click();
+  const landscape = await waitSaved(s => s.canvasPreset === '16:9');
+  assert(near(landscape.elements[0].width * landscape.elements[0].scaleX,1600));
+  assert(near(landscape.elements[0].height * landscape.elements[0].scaleY,900));
+  await page.getByRole('button',{name:/9:16/}).click();
+  const portrait = await waitSaved(s => s.canvasPreset === '9:16');
+  assert(near(portrait.elements[0].width * portrait.elements[0].scaleX,900));
+  await page.getByRole('button',{name:/16:9/}).click();
+  const repeated = await waitSaved(s => s.canvasPreset === '16:9');
+  assert(near(repeated.elements[0].width * repeated.elements[0].scaleX,1600));
+  await page.locator('.bar button.tab').filter({hasText:'ホーム'}).click();
+  page.once('dialog', dialog => dialog.accept());
+  await page.getByRole('button',{name:'✨ 新しく作る',exact:true}).click();
+  await waitSaved(s => s.elements.length === 0);
+  modal = await upload(1600,900);
+  await modal.getByRole('button',{name:'余白なし',exact:true}).click();
+  await modal.getByRole('button',{name:/^正方形/}).click();
+  const filled = await waitSaved(s => s.canvasPreset === 'square' && s.elements.length === 1);
+  const image = filled.elements[0];
+  assert(near(image.height,800) && near(image.width,800*16/9));
+  assert(near(image.x,(800-image.width)/2) && near(image.y,0));
 } finally {
   await browser.close();
 }
 assert.deepEqual(errors, []);
-console.log('Photo sizes: cancel, automatic fit, pixel-perfect dimensions, alternate PNG sizes, download and persistence: PASS');
+console.log('Photo sizes: cancel, auto-fit, contain/fill PNG pixels, download, persistence, canvas reframing: PASS');

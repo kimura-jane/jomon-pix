@@ -2,7 +2,8 @@ import { UiIcon } from './UiIcon';
 import { uiMessage } from '../lib/uiLanguage';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { sizeText, type Size } from '../lib/canvasSizes';
+import { sizeText, type FitMode, type Size } from '../lib/canvasSizes';
+import { SizeChoices, FitModeSwitch } from './SizeChoices';
 import type { ExportOption } from '../lib/stageRef';
 import { isNativeApp, shareNativeFile } from '../lib/nativeFileShare';
 
@@ -10,24 +11,26 @@ type Props = {
   initialBlob: Blob;
   options: ExportOption[];
   initial: ExportOption;
-  onResize: (size: Size) => Promise<Blob>;
+  onResize: (size: Size, mode: FitMode) => Promise<Blob>;
   onClose: () => void;
 };
 
 export function SaveModal({ initialBlob, options, initial, onResize, onClose }: Props) {
   const [blob, setBlob] = useState(initialBlob);
   const [choice, setChoice] = useState(initial);
+  const [mode, setMode] = useState<FitMode>('contain');
   const [resizing, setResizing] = useState(false);
   const resizeLock = useRef(false);
-  const changeSize = async (option: ExportOption) => {
-    if (resizeLock.current || saving || choice.id === option.id) return;
+  const changeSize = async (option: ExportOption, nextMode: FitMode = mode) => {
+    if (resizeLock.current || saving || (choice.id === option.id && mode === nextMode)) return;
     resizeLock.current = true;
     setResizing(true);
     setSaveError(null);
     try {
-      const next = await onResize(option.size);
+      const next = await onResize(option.size, nextMode);
       setBlob(next);
       setChoice(option);
+      setMode(nextMode);
     } catch {
       setSaveError(uiMessage('画像の作成に失敗しました'));
     } finally {
@@ -100,14 +103,14 @@ export function SaveModal({ initialBlob, options, initial, onResize, onClose }: 
 
   return (
     <div
-      className="modal-bg"
+      className="modal-bg size-sheet-bg"
       onClick={() => { if (!resizing && !saving) onClose(); }}
       style={{
         overflowY: 'auto',
       }}
     >
       <div
-        className="modal"
+        className="modal size-sheet"
         role="dialog"
         aria-modal="true"
         aria-label="画像保存"
@@ -143,24 +146,10 @@ export function SaveModal({ initialBlob, options, initial, onResize, onClose }: 
           />
         )}
 
-        <div className="size-choice-list" role="group" aria-label="保存サイズ">
-          {options.filter(option => option.id === 'photo' || option.id === 'current').map(option => (
-            <button type="button" key={option.id} className="btn big"
-              aria-pressed={choice.id === option.id} disabled={resizing || saving}
-              onClick={() => void changeSize(option)}>
-              <span>{option.label}</span><small>{sizeText(option.size)}</small>
-            </button>
-          ))}
-          <div className="size-choice-grid">
-            {options.filter(option => option.id !== 'photo' && option.id !== 'current').map(option => (
-              <button type="button" key={option.id} className="btn"
-                aria-pressed={choice.id === option.id} disabled={resizing || saving}
-                onClick={() => void changeSize(option)}>
-                <span>{option.label}</span><small>{sizeText(option.size)}</small>
-              </button>
-            ))}
-          </div>
-        </div>
+        <div className="size-current-dimensions" aria-live="polite">{sizeText(choice.size)}</div>
+        <FitModeSwitch mode={mode} disabled={resizing || saving} onChange={next => void changeSize(choice, next)} />
+        <SizeChoices options={options} selected={choice.id} disabled={resizing || saving}
+          onChoose={option => void changeSize(option)} />
         {resizing && <p role="status" className="hint">プレビューを作成中…</p>}
 
         {canShare && (
@@ -175,7 +164,6 @@ export function SaveModal({ initialBlob, options, initial, onResize, onClose }: 
           </button>
         )}
 
-        {native && <p className="hint">共有画面で「画像を保存」を選択</p>}
 
         {!native && (
           <button
@@ -191,7 +179,7 @@ export function SaveModal({ initialBlob, options, initial, onResize, onClose }: 
 
         <button
           type="button"
-          className="btn big ghost"
+          className="size-dismiss"
           onClick={onClose}
           disabled={resizing || saving}
           style={{ flexShrink: 0 }}
