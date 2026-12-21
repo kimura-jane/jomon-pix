@@ -94,6 +94,7 @@ try {
     mimeType: 'image/png',
     buffer: Buffer.from(photo.split(',')[1], 'base64'),
   });
+  await page.getByRole('dialog', { name: '写真を追加するサイズ' }).getByRole('button', { name: /^現在のキャンバス/ }).click();
 
   await page.locator('.bottom-tools .tab').filter({ hasText: 'モザイク' }).click();
   const modes = page.locator('.panel .seg button');

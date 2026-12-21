@@ -5,14 +5,13 @@ import type { CanvasEl, Patch, PenStyle, Tab, Tool } from './types';
 import { isPhotoAttachment, toCanvasWorld, toPhotoLocal } from './lib/photoAttachments';
 import { isHairSticker } from './lib/hairStickers';
 import type { SceneId, SocialId } from './lib/scenePresets';
+import { CANVAS_SIZES, photoCanvasSize, fitScale, type ArtBounds, type Size } from './lib/canvasSizes';
 
 export const newId = () =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
     : Math.random().toString(36).slice(2) + Date.now().toString(36);
 
-// Keep 'photo' for previously saved projects and JSON backups, but it is
-// no longer offered in the canvas-size picker.
 export type CanvasPreset = 'square' | '4:5' | '9:16' | '16:9' | 'photo' | 'custom';
 
 export type CanvasCrop = {
@@ -20,13 +19,6 @@ export type CanvasCrop = {
   y: number;
   width: number;
   height: number;
-};
-
-const CANVAS_SIZES = {
-  square: { width: 800, height: 800 },
-  '4:5': { width: 800, height: 1000 },
-  '9:16': { width: 900, height: 1600 },
-  '16:9': { width: 1600, height: 900 },
 };
 
 type Pen = {
@@ -48,6 +40,20 @@ type Snapshot = {
   canvasHeight: number;
 };
 
+// Uniform movement and scaling of root layers keeps attached text/stickers
+// in their photo-local coordinates. Undo stores the whole original snapshot.
+function reframeArtwork(elements: CanvasEl[], source: ArtBounds, size: Size): CanvasEl[] {
+  const scale = fitScale(source, size);
+  const dx = (size.width - source.width * scale) / 2 - source.x * scale;
+  const dy = (size.height - source.height * scale) / 2 - source.y * scale;
+  return elements.map(el =>
+    isPhotoAttachment(el) && el.parentImageId && elements.some(photo =>
+      photo.type === 'image' && photo.id === el.parentImageId)
+      ? el
+      : { ...el, x: el.x * scale + dx, y: el.y * scale + dy,
+          scaleX: el.scaleX * scale, scaleY: el.scaleY * scale });
+}
+
 type S = Snapshot & {
   selectedId: string | null;
   tab: Tab;
@@ -59,6 +65,7 @@ type S = Snapshot & {
 
   add: (el: CanvasEl) => void;
   addMany: (items: CanvasEl[]) => void;
+  addPhotos: (items: CanvasEl[], resize?: { preset: CanvasPreset; size: Size }) => void;
   setBeautyGlasses: (photoId: string, indices: number[], stickers: import('./types').StickerEl[]) => void;
   setHairSticker: (sticker: import('./types').StickerEl) => boolean;
   update: (id: string, patch: Patch) => void;
@@ -73,7 +80,7 @@ type S = Snapshot & {
   setBg: (color: string) => void;
   setSceneBackground: (scene: SceneId) => void;
   setSocialTemplate: (template: SocialId) => void;
-  setCanvasPreset: (preset: CanvasPreset) => boolean;
+  setCanvasPreset: (preset: CanvasPreset, artBounds?: ArtBounds) => boolean;
   cropCanvas: (rect: CanvasCrop) => boolean;
 
   setTab: (tab: Tab) => void;
@@ -520,6 +527,23 @@ export const useEditor = create<S>()(
           if (last.type !== 'line') set({ selectedId: last.id });
         },
 
+        addPhotos: (items, resize) => {
+          if (!items.length) return;
+          const state = get();
+          let elements = state.elements;
+          if (resize) {
+            const { width, height } = resize.size;
+            elements = reframeArtwork(elements, {
+              x: 0, y: 0, width: state.canvasWidth, height: state.canvasHeight
+            }, resize.size);
+            commit({ elements: [...elements, ...items], canvasPreset: resize.preset,
+              canvasWidth: width, canvasHeight: height });
+          } else {
+            commit({ elements: [...elements, ...items] });
+          }
+          set({ selectedId: items[items.length - 1].id });
+        },
+
         // Add, replace or remove Beauty sunglasses for the selected faces
         // in a single Undo step. Only sunglasses created from Beauty are touched;
         // manually placed stickers and face decorations are never modified.
@@ -832,50 +856,46 @@ export const useEditor = create<S>()(
           commit({ socialTemplate: template });
         },
 
-        setCanvasPreset: (preset) => {
+        setCanvasPreset: (preset, artBounds) => {
           if (preset === 'custom') return false;
 
-          let width: number;
-          let height: number;
-
-          if (preset === 'photo') {
-            const state = get();
-            const selected = state.elements.find(
-              (el) => el.id === state.selectedId && el.type === 'image',
-            );
-            const photo =
-              selected ?? state.elements.find((el) => el.type === 'image');
-
-            if (
-              !photo ||
-              photo.type !== 'image' ||
-              photo.width <= 0 ||
-              photo.height <= 0
-            ) {
-              return false;
-            }
-
-            width = 800;
-            height = Math.round(width * photo.height / photo.width);
-            height = Math.max(200, Math.min(3200, height));
-          } else {
-            width = CANVAS_SIZES[preset].width;
-            height = CANVAS_SIZES[preset].height;
-          }
-
           const state = get();
-          if (
-            state.canvasPreset === preset &&
-            state.canvasWidth === width &&
-            state.canvasHeight === height
-          ) {
-            return true;
+          let size: Size;
+          let photoBounds: ArtBounds | undefined;
+          if (preset === 'photo') {
+            const photo = state.elements.find(el => el.type === 'image' && !el.hidden && el.id === state.selectedId)
+              ?? state.elements.find(el => el.type === 'image' && !el.hidden);
+            if (!photo || photo.type !== 'image' || photo.width <= 0 || photo.height <= 0) return false;
+            const radians = photo.rotation * Math.PI / 180;
+            const cos = Math.cos(radians), sin = Math.sin(radians);
+            const w = photo.width * photo.scaleX, h = photo.height * photo.scaleY;
+            const corners = [[0, 0], [w, 0], [0, h], [w, h]].map(([x, y]) => ({
+              x: photo.x + x * cos - y * sin, y: photo.y + x * sin + y * cos,
+            }));
+            const minX = Math.min(...corners.map(p => p.x)), maxX = Math.max(...corners.map(p => p.x));
+            const minY = Math.min(...corners.map(p => p.y)), maxY = Math.max(...corners.map(p => p.y));
+            if (maxX <= minX || maxY <= minY) return false;
+            photoBounds = { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+            size = photoCanvasSize(photoBounds.width, photoBounds.height);
+          } else {
+            size = CANVAS_SIZES[preset];
           }
 
+          if (state.canvasPreset === preset && state.canvasWidth === size.width &&
+              state.canvasHeight === size.height && preset !== 'photo') return true;
+          const valid = (bounds: ArtBounds | undefined): bounds is ArtBounds => !!bounds &&
+            [bounds.x, bounds.y, bounds.width, bounds.height].every(Number.isFinite) &&
+            bounds.width > 0 && bounds.height > 0;
+          // Prefer actual visible layer bounds from the renderer, so changing
+          // ratios repeatedly does not progressively shrink the composition.
+          const source = valid(artBounds) ? artBounds :
+            state.elements.length === 1 && valid(photoBounds) ? photoBounds :
+              { x: 0, y: 0, width: state.canvasWidth, height: state.canvasHeight };
           commit({
+            elements: reframeArtwork(state.elements, source, size),
             canvasPreset: preset,
-            canvasWidth: width,
-            canvasHeight: height,
+            canvasWidth: size.width,
+            canvasHeight: size.height,
           });
           return true;
         },

@@ -229,6 +229,8 @@ export function PhotoCropModal({ el, onClose }: Props) {
 
       useEditor.getState().update(el.id, {
         src,
+        sourceWidth: Math.max(1, Math.round((el.sourceWidth ?? originalW) * sw / originalW)),
+        sourceHeight: Math.max(1, Math.round((el.sourceHeight ?? originalH) * sh / originalH)),
         width: el.width * sw / originalW,
         height: el.height * sh / originalH,
         x,

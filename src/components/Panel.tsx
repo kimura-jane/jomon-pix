@@ -5,7 +5,10 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useEditor, type CanvasPreset } from '../store';
 import {
-  addImageFromFile,
+  prepareImageFromFile,
+  addPreparedPhotos,
+  type PreparedPhoto,
+  type PhotoImportPreset,
   addSticker,
   addLibrarySticker,
   addOrReplaceHairSticker,
@@ -27,8 +30,10 @@ import { TAF_DOG_STICKERS } from '../lib/nftDogs';
 import { removeBg } from '../lib/removeBg';
 import { PhotoCropModal } from './PhotoCropModal';
 import { CanvasCropModal } from './CanvasCropModal';
+import { CANVAS_SIZES, limitExportSize, SIZE_LABELS, type FitMode, type FixedCanvasPreset } from '../lib/canvasSizes';
 import { HistorySlider } from './HistorySlider';
-import { stageRef } from '../lib/stageRef';
+import { SizeChoices, FitModeSwitch } from './SizeChoices';
+import { stageRef, getCanvasArtBounds } from '../lib/stageRef';
 import { MosaicPanel } from './MosaicPanel';
 import { BeautyPanel } from './BeautyPanel';
 import { SmartEraserPanel } from './SmartEraserPanel';
@@ -95,6 +100,7 @@ const CANVAS_PRESETS: {
   id: CanvasPreset;
   label: string;
 }[] = [
+  { id: 'photo', label: '写真に合わせる' },
   { id: 'square', label: '□ 正方形' },
   { id: '4:5', label: '▯ 4:5' },
   { id: '9:16', label: '▯ 9:16' },
@@ -305,6 +311,18 @@ function ImageTab() {
   const clear = useEditor((s) => s.clear);
   const select = useEditor((s) => s.select);
   const setTab = useEditor((s) => s.setTab);
+  const [photos, setPhotos] = useState<PreparedPhoto[] | null>(null);
+  const [fitMode, setFitMode] = useState<FitMode>('contain');
+  const [loading, setLoading] = useState(false);
+  const [importError, setImportError] = useState(false);
+  const existing = useEditor((s) => s.elements.length > 0);
+  const canvasWidth = useEditor((s) => s.canvasWidth);
+  const canvasHeight = useEditor((s) => s.canvasHeight);
+  const add = (preset: PhotoImportPreset) => {
+    if (!photos) return;
+    addPreparedPhotos(photos, preset, existing ? 'contain' : fitMode);
+    setPhotos(null);
+  };
 
   return (
     <>
@@ -321,22 +339,50 @@ function ImageTab() {
 
           event.target.value = '';
 
+          if (!files.length || loading) return;
+          setLoading(true);
+          setImportError(false);
           try {
-            for (const file of files) {
-              await addImageFromFile(file);
-            }
+            // Prepare locally before asking for a canvas size; cancelling
+            // doesn't modify the project and Undo covers the complete import.
+            const prepared: PreparedPhoto[] = [];
+            for (const file of files) prepared.push(await prepareImageFromFile(file));
+            setFitMode('contain');
+            setPhotos(prepared);
           } catch {
-            alert(uiMessage('写真を追加できませんでした'));
+            setImportError(true);
+          } finally {
+            setLoading(false);
           }
         }}
       />
 
       <button
         className="big-btn"
+        disabled={loading}
         onClick={() => ref.current?.click()}
       >
-        ＋ 写真を追加
+        {loading ? '写真を読み込み中…' : '＋ 写真を追加'}
       </button>
+      {importError && <p role="alert" className="ui-inline-error">写真を追加できませんでした</p>}
+      {photos && createPortal(
+        <div className="modal-bg size-sheet-bg" onClick={() => setPhotos(null)}>
+          <div className="modal size-sheet photo-size-modal" role="dialog" aria-modal="true"
+            aria-label="写真を追加するサイズ" onClick={event => event.stopPropagation()}>
+            <h3>写真を追加するサイズ</h3>
+            <img className="photo-size-preview" src={photos[0].src} alt="追加する写真" />
+            {!existing && <FitModeSwitch mode={fitMode} onChange={setFitMode} />}
+            <SizeChoices<PhotoImportPreset>
+              options={[
+                { id: 'photo', label: '写真に合わせる', size: limitExportSize(photos[0].sourceWidth, photos[0].sourceHeight) },
+                { id: 'current', label: '現在のキャンバス', size: {width:canvasWidth, height:canvasHeight} },
+                ...(Object.keys(CANVAS_SIZES) as FixedCanvasPreset[]).map(id => ({id, label: SIZE_LABELS[id], size: CANVAS_SIZES[id]})),
+              ]}
+              photoSrc={photos[0].src} label="写真を追加するサイズ" mode={fitMode} onChoose={option => add(option.id)} />
+            <button type="button" className="size-dismiss" onClick={() => setPhotos(null)}>キャンセル</button>
+          </div>
+        </div>, document.body)}
+
 
       <button
         className="big-btn light"
@@ -1975,7 +2021,7 @@ function EditTab({
   ) => {
     const success =
       s.setCanvasPreset(
-        preset,
+        preset, getCanvasArtBounds(),
       );
 
     if (!success) {
@@ -2227,6 +2273,7 @@ function EditTab({
               (preset) => (
                 <button
                   key={preset.id}
+                  disabled={preset.id === 'photo' && !s.elements.some(el => el.type === 'image')}
                   className={`chip ${
                     s.canvasPreset ===
                     preset.id
@@ -2631,7 +2678,7 @@ function SocialFrameTab() {
         border: '1px solid #e3d6e5', background: '#fff',
       }}>
         <button className="chip" type="button"
-          onClick={() => editor.setCanvasPreset('9:16')}>
+          onClick={() => editor.setCanvasPreset('9:16', getCanvasArtBounds())}>
           縦9:16に変更
         </button>
       </div>

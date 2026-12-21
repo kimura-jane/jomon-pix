@@ -11,6 +11,11 @@ on:
       - 'scripts/test_zoom_regression.mjs'
       - 'src/store.ts'
       - 'src/components/TopBar.tsx'
+      - 'src/components/SaveModal.tsx'
+      - 'src/lib/canvasSizes.ts'
+      - 'src/lib/factory.ts'
+      - 'src/lib/stageRef.ts'
+      - 'scripts/audit_photo_sizes.mjs'
       - 'scripts/audit_canvas_layer_drag.mjs'
       - 'scripts/audit_legacy_canvas.mjs'
       - '.github/workflows/audit-canvas-layer-drag.yml'
@@ -23,6 +28,11 @@ on:
       - 'scripts/test_zoom_regression.mjs'
       - 'src/store.ts'
       - 'src/components/TopBar.tsx'
+      - 'src/components/SaveModal.tsx'
+      - 'src/lib/canvasSizes.ts'
+      - 'src/lib/factory.ts'
+      - 'src/lib/stageRef.ts'
+      - 'scripts/audit_photo_sizes.mjs'
       - 'scripts/audit_canvas_layer_drag.mjs'
       - '.github/workflows/audit-canvas-layer-drag.yml'
   workflow_dispatch:
@@ -54,6 +64,8 @@ jobs:
             if curl -fsS http://127.0.0.1:4173/jomon-pix/ >/dev/null; then break; fi
             sleep 2
           done
+          node scripts/audit_photo_sizes.mjs chromium
+          node scripts/audit_photo_sizes.mjs webkit
           node scripts/test_zoom_regression.mjs chromium
           node scripts/test_zoom_regression.mjs webkit
           node scripts/audit_canvas_layer_drag.mjs chromium
